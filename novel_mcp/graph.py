@@ -1,5 +1,6 @@
-"""Neo4j 읽기와 쓰기. 모든 Cypher는 이 파일에 있다. 결과는 dict로 돌려주고 문장은 만들지 않는다."""
+"""Neo4j reads and writes. All Cypher lives in this file. Results are returned as dicts; no sentences are built here."""
 import json
+import re
 import os
 import secrets
 import string
@@ -11,7 +12,7 @@ from .schema import Extraction
 
 
 class Rejected(Exception):
-    """요청 전체를 받아들일 수 없을 때. code와 params는 presenter가 문장으로 바꾼다."""
+    """Raised when the whole request cannot be accepted. The presenter turns code and params into a sentence."""
 
     def __init__(self, code: str, **params):
         super().__init__(code)
@@ -59,21 +60,21 @@ def init_schema():
             s.run(q)
 
 
-# ---------- 상태 엣지 규칙: Change 종류 → (관계, 출발 라벨, 도착 라벨, 닫는 범위, 속성) ----------
-# 닫는 범위: pair=같은 두 노드 사이, source=출발 노드의 모든 것, target=도착 노드의 모든 것
+# ---------- State edge rules: Change kind -> (relation, source label, target label, closing scope, properties) ----------
+# Closing scope: pair = between the same two nodes, source = everything on the source node, target = everything on the target node
 STATE_RULES = {
     "relation": ("RELATES", "Character", "Character", "pair", lambda c: {"state": c["value"]}),
     "item_move": ("OWNS", "Character", "Item", "target", lambda c: {}),
     "move": ("LOCATED", "Character", "Location", "source", lambda c: {}),
     "status": ("STATUS", "Character", "Episode", "source", lambda c: {"state": c["value"]}),
-    # 역할(주연, 조연, 단역)도 화마다 바뀔 수 있다. 대상 노드가 따로 없어 인물 자신을 가리킨다
+    # Roles (main, support, extra) can also change per episode. There is no separate target node, so it points at the character itself
     "role": ("ROLE", "Character", "Character", "source", lambda c: {"state": c["value"]}),
 }
 STATE_RELS = "|".join(r[0] for r in STATE_RULES.values())
 
 
 def apply_change(tx, w: str, c: dict):
-    """Change 하나를 상태 엣지에 반영한다. commit과 rebuild가 같이 쓴다."""
+    """Apply one Change to the state edges. Shared by commit and rebuild."""
     rel, sl, tl, scope, props = STATE_RULES[c["kind"]]
     close = {
         "pair": f"MATCH (s:{sl} {{work_id:$w, id:$s}})-[r:{rel}]->(t:{tl} {{work_id:$w, id:$t}})",
@@ -87,12 +88,12 @@ def apply_change(tx, w: str, c: dict):
         f"CREATE (s)-[r:{rel} {{from_ep:$ep, via_change:$cid}}]->(t) SET r += $props",
         {**p, "props": props(c)},
     )
-    if c["kind"] == "role":  # c.tier는 현재 역할을 바로 읽기 위한 사본
+    if c["kind"] == "role":  # c.tier is a copy so the current role can be read directly
         tx.run("MATCH (s:Character {work_id:$w, id:$s}) SET s.tier = $v", w=w, s=c["subject_id"], v=c["value"])
 
 
 def record_change(tx, w: str, c: dict, key: str, trigger: str | None = None):
-    """Change 노드를 저장하고 상태 엣지에 반영한다. 화 기록과 작가 수정이 같이 쓴다."""
+    """Store a Change node and apply it to the state edges. Shared by episode commits and author edits."""
     tx.run("MERGE (c:Change {work_id:$w, idempotency_key:$key}) ON CREATE SET c += $props, c.status = 'applied'",
            w=w, key=key, props=c)
     tx.run("MATCH (c:Change {work_id:$w, id:$c}), (e:Episode {work_id:$w, no:$ep}) MERGE (c)-[:IN_EPISODE]->(e)",
@@ -108,7 +109,7 @@ def record_change(tx, w: str, c: dict, key: str, trigger: str | None = None):
 
 
 def set_role(tx, w: str, cid: str, tier: str, ep: int):
-    """화 기록 밖에서 역할을 바꾼다(등록, 작가 수정). 그 화 기록 뒤에 일어난 일로 친다."""
+    """Change a role outside an episode commit (registration, author edit). Treated as happening after that episode's record."""
     n = _next_seq(tx, w, "role")
     c = {"id": f"ch{ep}_r{n}", "kind": "role", "subject_id": cid, "object_id": cid, "from_id": None,
          "value": tier, "ep": ep, "seq": 1000 + n}
@@ -116,7 +117,7 @@ def set_role(tx, w: str, cid: str, tier: str, ep: int):
 
 
 def rebuild(w: str):
-    """상태 엣지를 모두 지우고 적용된 Change를 화, 순번 순으로 다시 적용한다."""
+    """Delete all state edges and re-apply the applied Changes in order of episode, then sequence number."""
 
     def tx_fn(tx):
         tx.run(f"MATCH (n {{work_id:$w}})-[r:{STATE_RELS}]->() DELETE r", w=w)
@@ -130,7 +131,7 @@ def rebuild(w: str):
     return _write(tx_fn)
 
 
-# ---------- 공통 ----------
+# ---------- Common ----------
 def _next_seq(tx, w: str, prefix: str) -> int:
     return tx.run(
         "MERGE (s:Seq {work_id:$w, prefix:$p}) SET s.n = coalesce(s.n, 0) + 1 RETURN s.n AS n",
@@ -158,7 +159,7 @@ ROLE_AT = (f"OPTIONAL MATCH (c)-[ro:ROLE]->() WHERE {_at('ro')} "
 
 
 def _names(tx, w: str) -> dict:
-    """이름과 별칭 → 노드 정보. 인물, 소품, 장소 모두."""
+    """Name or alias -> node info. Covers characters, items, and locations."""
     out = {"Character": {}, "Item": {}, "Location": {}, "chars": {}}
     for row in tx.run(
         "MATCH (c:Character {work_id:$w}) OPTIONAL MATCH (c)-[:ALSO_KNOWN_AS]->(a:Alias) "
@@ -172,6 +173,14 @@ def _names(tx, w: str) -> dict:
     return out
 
 
+def _mentions(name: str, text: str) -> bool:
+    # shortcut: Latin-letter names must match as whole words ("Ann" is not in "Anne"); other scripts, such as
+    # Korean names with attached particles, match as substrings. Upgrade to proper tokenization if misses show up.
+    if name.isascii():
+        return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
+    return name in text
+
+
 def log_call(w: str, tool: str, summary: str):
     def tx_fn(tx):
         tx.run(
@@ -182,7 +191,7 @@ def log_call(w: str, tool: str, summary: str):
     _write(tx_fn)
 
 
-# ---------- 작품 ----------
+# ---------- Work ----------
 def create_work(title: str, genre: str, target_eps: int, logline: str) -> dict:
     w = "w" + "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(6))
 
@@ -207,7 +216,7 @@ def get_work(w: str) -> dict:
     return _read(tx_fn)
 
 
-# ---------- 인물 ----------
+# ---------- Characters ----------
 JSON_FIELDS = ("personality", "arc", "backstory", "never")
 
 
@@ -252,7 +261,7 @@ def _char_props(node) -> dict:
 
 
 def get_character(w: str, name: str, ep: int | None = None) -> dict:
-    """ep를 주면 그 화가 끝난 시점의 상태(성장 기록, 위치, 생사)를 함께 돌려준다."""
+    """If ep is given, also returns the state as of the end of that episode (growth record, location, alive or dead)."""
 
     def tx_fn(tx):
         work = _require_work(tx, w)
@@ -298,7 +307,7 @@ def get_character(w: str, name: str, ep: int | None = None) -> dict:
     return _read(tx_fn)
 
 
-# ---------- 시점 조회 ----------
+# ---------- Point-in-time queries ----------
 def relations_at(w: str, ep: int, only: list[str] | None = None) -> list[dict]:
     def tx_fn(tx):
         _require_work(tx, w)
@@ -327,7 +336,7 @@ def items_at(w: str, ep: int, only: list[str] | None = None) -> list[dict]:
     return _read(tx_fn)
 
 
-# ---------- 웹 화면용 조회 ----------
+# ---------- Queries for the web UI ----------
 def list_episodes(w: str) -> list[dict]:
     def tx_fn(tx):
         _require_work(tx, w)
@@ -353,7 +362,7 @@ def get_episode(w: str, ep: int) -> dict:
 
 
 def graph_at(w: str, ep: int) -> dict:
-    """ep화가 끝난 시점의 인물과 관계. 작가가 거절한 인물은 뺀다."""
+    """Characters and relations as of the end of episode ep. Characters the author rejected are left out."""
 
     def tx_fn(tx):
         _require_work(tx, w)
@@ -376,7 +385,7 @@ def graph_at(w: str, ep: int) -> dict:
 
 
 def review(w: str, key: str, approve: bool) -> dict:
-    """AI가 만든 인물, 인물상에 대한 작가의 승인과 거절을 기록한다."""
+    """Record the author's approval or rejection of AI-created characters and portraits."""
 
     def tx_fn(tx):
         _require_work(tx, w)
@@ -394,9 +403,9 @@ def review(w: str, key: str, approve: bool) -> dict:
     return _write(tx_fn)
 
 
-# ---------- 맥락 ----------
+# ---------- Context ----------
 def context_data(w: str, ep: int, names: list[str] | None) -> dict:
-    """ep화를 쓰기 위한 재료. 상태는 ep-1화가 끝난 시점 기준."""
+    """Material for writing episode ep. State is as of the end of episode ep-1."""
 
     def tx_fn(tx):
         work = _require_work(tx, w)
@@ -413,7 +422,7 @@ def context_data(w: str, ep: int, names: list[str] | None) -> dict:
             ids = [m["Character"][x] for x in names if x in m["Character"]]
             unknown = [x for x in names if x not in m["Character"]]
         else:
-            # 그 시점 주연 중 퇴장, 사망하지 않은 인물. 떠난 주연도 state로는 조회된다
+            # Main characters at that point who have not exited or died. Departed main characters can still be looked up via state
             mains = [r["id"] for r in tx.run(
                 "MATCH (c:Character {work_id:$w}) " + ROLE_AT +
                 "WITH c, coalesce(ro.state, c.tier) AS tier, coalesce(st.state, 'active') AS status "
@@ -431,7 +440,7 @@ def context_data(w: str, ep: int, names: list[str] | None) -> dict:
     chars = []
     for name in base.pop("id_names"):
         c = get_character(w, name, n)
-        # 인물상에 이미 녹아든 면은 빼고, 인물상 이후에 생긴 면만 맥락에 넣는다
+        # Leave out facets already folded into the portrait; include only facets created after it
         since = c["portrait"]["ep"] if c["portrait"] else 0
         c["facets"] = [f for f in c["facets"] if f["ep"] > since]
         chars.append(c)
@@ -442,8 +451,8 @@ def context_data(w: str, ep: int, names: list[str] | None) -> dict:
     }
 
 
-# ---------- 화 기록 ----------
-PORTRAIT_DUE = 5  # shortcut: 근거 없는 기준. 인물상 정리 후 새 면이 이만큼 쌓이면 다시 정리하라고 알림
+# ---------- Episode commits ----------
+PORTRAIT_DUE = 5  # shortcut: arbitrary threshold with no basis; prompts a re-summary once this many new facets pile up after a portrait, upgrade when real usage shows a better number
 
 
 def commit_episode(w: str, ep: int, text: str, ex: Extraction) -> dict:
@@ -481,7 +490,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
     def reject(what: str, name: str, reason: str):
         out["rejected"].append({"what": what, "name": name, "reason": reason})
 
-    # 새 항목
+    # New entries
     for ne in ex.new_entities:
         if ne.name in m[ne.type]:
             out["merged"].append({"type": ne.type, "name": ne.name})
@@ -494,7 +503,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
                 w=w, id=nid, n=ne.name, note=ne.note, ep=ep, o=json.dumps({"name": "ai"}),
             )
             m["chars"][nid] = {"id": nid, "name": ne.name, "tier": "extra", "aliases": []}
-            pending.append(("role", nid, nid, None, "extra", None))  # 첫 역할도 기록해 둬야 시점 조회가 맞다
+            pending.append(("role", nid, nid, None, "extra", None))  # record the first role too, so point-in-time lookups are correct
             out["new_characters"].append({"id": nid, "name": ne.name, "note": ne.note})
         else:
             prefix = "i" if ne.type == "Item" else "l"
@@ -511,14 +520,14 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             if ne.owner in m["Character"]:
                 pending.append(("item_move", m["Character"][ne.owner], m["Item"][ne.name], None, None, None))
             else:
-                reject("소품 소유자", ne.owner, "unknown")
+                reject("item owner", ne.owner, "unknown")
 
-    # 등장인물
+    # Characters present
     present = []
     for name in ex.characters_present:
         cid = m["Character"].get(name)
         if cid is None:
-            reject("등장인물", name, "unknown")
+            reject("character present", name, "unknown")
             continue
         present.append(cid)
         tx.run(
@@ -526,7 +535,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             w=w, c=cid, ep=ep,
         )
 
-    # 사건
+    # Events
     keymap = {}
     for i, ev in enumerate(ex.events, 1):
         evid = f"e{ep}_{i}"
@@ -544,7 +553,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
                     w=w, c=m["Character"][p], v=evid,
                 )
             else:
-                reject("사건 참여자", p, "unknown")
+                reject("event participant", p, "unknown")
     for ev in ex.events:
         for cause in ev.causes:
             src = keymap.get(cause, cause)
@@ -553,44 +562,44 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
                 w=w, a=src, b=keymap[ev.key],
             ).single()
             if ok is None:
-                reject("사건 원인", cause, "unknown_event")
+                reject("event cause", cause, "unknown_event")
 
-    # 변경
+    # Changes
     def cid_of(name):
         return m["Character"].get(name)
 
     for ch in ex.changes:
         if ch.trigger and ch.trigger not in keymap:
-            reject("변경의 계기", ch.trigger, "unknown_event")
+            reject("change cause", ch.trigger, "unknown_event")
             continue
         if ch.kind == "relation":
             s, o = cid_of(ch.subject), cid_of(ch.object)
             if not (s and o):
-                reject("관계 변화", ch.subject if not s else ch.object, "unknown")
+                reject("relationship change", ch.subject if not s else ch.object, "unknown")
                 continue
             pending.append(("relation", s, o, None, ch.value, ch.trigger))
         elif ch.kind == "item_move":
             item, to = m["Item"].get(ch.item), cid_of(ch.to)
             if not (item and to):
-                reject("소품 이동", ch.item if not item else ch.to, "unknown")
+                reject("item handover", ch.item if not item else ch.to, "unknown")
                 continue
             pending.append(("item_move", to, item, ch.from_, None, ch.trigger))
         elif ch.kind == "move":
             s, loc = cid_of(ch.subject), m["Location"].get(ch.to)
             if not (s and loc):
-                reject("위치 이동", ch.subject if not s else ch.to, "unknown")
+                reject("move", ch.subject if not s else ch.to, "unknown")
                 continue
             pending.append(("move", s, loc, None, None, ch.trigger))
         elif ch.kind == "status":
             s = cid_of(ch.subject)
             if not s:
-                reject("퇴장, 복귀", ch.subject, "unknown")
+                reject("status change", ch.subject, "unknown")
                 continue
             pending.append(("status", s, eid, None, ch.value, ch.trigger))
         elif ch.kind == "role":
             s = cid_of(ch.subject)
             if not s:
-                reject("역할 변화", ch.subject, "unknown")
+                reject("role change", ch.subject, "unknown")
                 continue
             pending.append(("role", s, s, None, ch.value, ch.trigger))
 
@@ -603,9 +612,9 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             ).single()
             from_id = cur["id"] if cur else None
             if frm is not None and (cur is None or cid_of(frm) != cur["id"]):
-                reject("소품 이동", frm, "not_owner")
+                reject("item handover", frm, "not_owner")
                 continue
-            if from_id == s:  # 이미 가진 사람에게 가는 이동은 변화가 아니다
+            if from_id == s:  # a move to someone who already holds it is not a change
                 continue
         old_tier = m["chars"][s]["tier"] if kind == "role" else None
         c = {"id": f"ch{ep}_{seq}", "kind": kind, "subject_id": s, "object_id": o, "from_id": from_id,
@@ -625,14 +634,14 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             out["roles"].append({"who": names[s], "from": old_tier, "to": value})
             m["chars"][s]["tier"] = value
 
-    # 성장 기록
+    # Growth record
     for i, f in enumerate(ex.facets, 1):
         cid = cid_of(f.char)
         if not cid:
-            reject("인물의 면", f.char, "unknown")
+            reject("character trait", f.char, "unknown")
             continue
         if f.trigger and f.trigger not in keymap:
-            reject("인물의 면 계기", f.trigger, "unknown_event")
+            reject("trait cause", f.trigger, "unknown_event")
             continue
         fid = f"f{ep}_{i}"
         tx.run(
@@ -647,12 +656,12 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             )
         out["facets"].append({"who": m["chars"][cid]["name"], "type": f.type, "text": f.text})
 
-    # 인물상 정리: 지금까지의 면을 녹여 다시 쓴 묘사. 옛 인물상은 지우지 않고 쌓는다
+    # Portrait rewrite: a description re-written by folding in the facets so far. Old portraits are kept, not deleted
     out["portraits"] = []
     for p in ex.portraits:
         cid = cid_of(p.char)
         if not cid:
-            reject("인물상", p.char, "unknown")
+            reject("portrait", p.char, "unknown")
             continue
         pid = f"p{ep}_{cid}"
         tx.run(
@@ -662,7 +671,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
         )
         out["portraits"].append({"id": pid, "who": m["chars"][cid]["name"]})
 
-    # 인물상 정리 이후 쌓인 면이 많으면 다시 정리하라고 알린다
+    # If many facets have piled up since the last portrait rewrite, prompt for another
     out["portrait_due"] = tx.run(
         "MATCH (c:Character {work_id:$w}) WHERE c.id IN $present "
         "OPTIONAL MATCH (c)-[:HAS_PORTRAIT]->(p:Portrait) WHERE coalesce(p.review, '') <> 'rejected' "
@@ -672,7 +681,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
         w=w, present=present, limit=PORTRAIT_DUE,
     ).data()
 
-    # 자동 승격: 단역이 2개 화 이상 등장했거나 주연과 열린 관계가 있으면 조연
+    # Auto-promotion: an extra who appears in 2 or more episodes, or has an open relation with a main character, becomes support
     promo = tx.run(
         "MATCH (c:Character {work_id:$w, tier:'extra'}) WHERE c.id IN $present "
         "OPTIONAL MATCH (c)-[:APPEARS_IN]->(e:Episode) WITH c, count(DISTINCT e) AS eps "
@@ -687,16 +696,16 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
         record_change(tx, w, c, key=f"{w}:{ep}:{i}")
     out["promoted"] = [{"name": p["name"], "reappeared": p["reappeared"]} for p in promo]
 
-    # 누락 알림: 본문에 이름이나 별칭(2글자 이상)이 나오는데 등장인물에 없음
+    # Missing-character alert: a name or alias (2+ characters) appears in the text but is not in the characters present
     m2 = _names(tx, w)
     for cid, c in m2["chars"].items():
         if cid in present:
             continue
-        hit = [n for n in [c["name"], *c["aliases"]] if len(n) >= 2 and n in text]
+        hit = [n for n in [c["name"], *c["aliases"]] if len(n) >= 2 and _mentions(n, text)]
         if hit:
             out["missing"].append({"name": c["name"], "seen_as": hit[0]})
 
-    # 퇴장, 사망한 인물이 복귀 기록 없이 나옴 (직전 화 기준 상태)
+    # An exited or dead character appears without a return record (state as of the previous episode)
     revived = {s for (k, s, _, _, v, _) in pending if k == "status" and v == "active"}
     for row in tx.run(
         "MATCH (c:Character {work_id:$w})-[r:STATUS]->() "
@@ -704,6 +713,6 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
         "RETURN c.id AS id, c.name AS name, r.state AS state",
         w=w, p=ep - 1,
     ):
-        if row["id"] not in revived and (row["id"] in present or row["name"] in text):
+        if row["id"] not in revived and (row["id"] in present or _mentions(row["name"], text)):
             out["gone_appears"].append({"name": row["name"], "state": row["state"]})
     return out

@@ -1,4 +1,4 @@
-"""작가에게 보이는 문장에 내부 id, 영어 코드값, 괄호 기호가 섞이지 않는지 검사한다."""
+"""Checks that text shown to the author contains no internal ids, English code values, or bracket symbols."""
 import re
 
 from pydantic import ValidationError
@@ -8,9 +8,9 @@ from novel_mcp.schema import Extraction
 
 INTERNAL = [
     re.compile(r"\b(c|i|l)\d+\b"), re.compile(r"\be\d+_\d+\b"), re.compile(r"\bch\d+_\d+\b"),
-    re.compile(r"\bf\d+_\d+\b"), re.compile(r"\bep\d+\b"), re.compile(r"\bw[a-z0-9]{6}\b"),
+    re.compile(r"\bf\d+_\d+\b"), re.compile(r"\bep\d+\b"), re.compile(r"\bw(?=[a-z0-9]*\d)[a-z0-9]{6}\b"),
     re.compile(r"\b[A-Z][A-Z_]{2,}\b"), re.compile(r"[{}\[\]]"),
-    re.compile(r"\b(main|support|extra|active|exited|dead|reveal|change|relation|item_move|author|ai)\b"),
+    re.compile(r"\b[a-z]+_[a-z_]+\b"), re.compile(r"\b(exited|reveal|item_move|picked_by|characters_present|new_entities)\b"),
 ]
 
 
@@ -32,9 +32,9 @@ FULL = {
     "events": [{"id": "e3_1", "summary": "공개"}], "missing": [{"name": "강모", "seen_as": "강모"}],
     "portraits": [{"who": "도윤"}], "portrait_due": [{"name": "해숙", "n": 5}],
     "gone_appears": [{"name": "지안", "state": "exited"}],
-    "rejected": [{"what": "관계 변화", "name": "칠성", "reason": "unknown"},
-                 {"what": "소품 이동", "name": "지안", "reason": "not_owner"},
-                 {"what": "변경의 계기", "name": "zz", "reason": "unknown_event"}],
+    "rejected": [{"what": "relationship change", "name": "칠성", "reason": "unknown"},
+                 {"what": "item handover", "name": "지안", "reason": "not_owner"},
+                 {"what": "change cause", "name": "zz", "reason": "unknown_event"}],
 }
 
 
@@ -79,7 +79,7 @@ def test_context_overflow_never_drops_silently():
          "characters": chars}
     text = presenter.context(d)
     assert len(text) <= presenter.CONTEXT_LIMIT
-    assert "[생략됨]" in text and "state 도구" in text
+    assert "[Omitted]" in text and "state tool" in text
 
 
 def test_state_texts_clean():

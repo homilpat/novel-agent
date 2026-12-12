@@ -1,9 +1,9 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 
 const API_BASE = "";
-// 가짜 데이터는 서버 없이 화면만 볼 때(VITE_USE_MOCK=1)만 쓴다. 실제 화면에서 서버가 안 되면 오류 문장을 보여 준다.
+// Mock data is only used to preview the screen without a server (VITE_USE_MOCK=1). In the real app, a server failure shows an error message.
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === "1";
-const OFFLINE = "서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.";
+const OFFLINE = "Couldn't reach the server. Please try again in a moment.";
 
 type Work = { id: string; title: string; target: number };
 type Episode = { ep: number; summary: string };
@@ -19,81 +19,81 @@ type GraphEdge = { from: string; to: string; label: string };
 
 const mockOptions: Option[] = [
   {
-    axis_label: "사이다",
-    title: "숨겨둔 패를 꺼내다",
+    axis_label: "Payoff",
+    title: "Playing the Hidden Card",
     summary:
-      "서윤이 모두가 보는 앞에서 장부의 모순을 짚어내며 판세를 뒤집습니다.",
-    new_elements: "왕실 비밀 장부 · 검은 인장",
+      "In front of everyone, Seo-yun points out the contradiction in the ledger and turns the tide.",
+    new_elements: "The secret royal ledger · A black seal",
   },
   {
-    axis_label: "긴장 축적",
-    title: "폭풍 전의 저녁 식사",
+    axis_label: "Rising tension",
+    title: "Supper Before the Storm",
     summary:
-      "서로의 속내를 숨긴 채 한 식탁에 앉습니다. 평온한 대화 아래 의심이 짙어집니다.",
-    new_elements: "수상한 초대장 · 빈 의자",
+      "They sit at one table, each hiding their true thoughts. Beneath the calm talk, suspicion deepens.",
+    new_elements: "A suspicious invitation · An empty chair",
   },
   {
-    axis_label: "관계",
-    title: "믿음의 값을 묻다",
+    axis_label: "Relationship",
+    title: "The Price of Trust",
     summary:
-      "도겸은 서윤을 돕는 대신 단 하나의 약속을 요구합니다. 두 사람의 거리가 달라집니다.",
-    new_elements: "어린 시절의 약속",
+      "Do-gyeom offers to help Seo-yun in exchange for a single promise. The distance between them changes.",
+    new_elements: "A childhood promise",
   },
   {
-    axis_label: "떡밥 회수",
-    title: "붉은 매듭의 주인",
+    axis_label: "Foreshadowing payoff",
+    title: "Whose Red Knot Is It?",
     summary:
-      "첫 화에 등장했던 붉은 매듭이 실종된 시녀와 연결되어 있음이 드러납니다.",
-    new_elements: "시녀 연화 · 지하 회랑",
+      "The red knot from the first episode turns out to be tied to the missing maid.",
+    new_elements: "The maid Yeon-hwa · The underground corridor",
   },
 ];
 
 const mockEpisodes: Episode[] = [
-  { ep: 12, summary: "서윤은 밤의 서고에서 왕실 장부를 손에 넣었다." },
-  { ep: 11, summary: "도겸이 추격대를 따돌리고 서윤에게 뜻밖의 제안을 건넸다." },
-  { ep: 10, summary: "가면무도회에서 붉은 매듭의 문양이 다시 발견되었다." },
-  { ep: 9, summary: "서윤은 북부 상단의 이중 장부가 존재한다는 것을 알아냈다." },
-  { ep: 8, summary: "태하는 서윤의 정체를 의심하면서도 추적을 멈추었다." },
-  { ep: 7, summary: "낡은 편지 속 암호가 왕궁의 별자리와 이어졌다." },
-  { ep: 6, summary: "도겸의 도움으로 서윤은 금지된 서고에 잠입했다." },
+  { ep: 12, summary: "Seo-yun got her hands on the royal ledger in the library at night." },
+  { ep: 11, summary: "Do-gyeom shook off the pursuers and made Seo-yun an unexpected offer." },
+  { ep: 10, summary: "The red knot emblem turned up again at the masquerade." },
+  { ep: 9, summary: "Seo-yun learned that the Northern Merchant Guild kept a second set of books." },
+  { ep: 8, summary: "Tae-ha doubted Seo-yun's identity, yet called off the pursuit." },
+  { ep: 7, summary: "The code in the old letter led to the constellations of the royal palace." },
+  { ep: 6, summary: "With Do-gyeom's help, Seo-yun slipped into the forbidden library." },
 ];
 
-const mockText = `비는 자정이 넘어서야 그쳤다.
+const mockText = `The rain didn't stop until well past midnight.
 
-서윤은 젖은 창틀에 손끝을 얹었다. 정원 끝, 등불 하나가 약속처럼 세 번 깜빡였다.
+Seo-yun rested her fingertips on the damp windowsill. At the far end of the garden, a single lantern flickered three times, like a promise.
 
-“늦었군요.”
+"You're late."
 
-돌아보지 않아도 누구인지 알 수 있었다. 도겸은 늘 인기척보다 먼저 차가운 솔 향을 데리고 왔다.
+She didn't need to turn around to know who it was. Do-gyeom always arrived with a cool scent of pine before he made any sound at all.
 
-그가 탁자 위에 낡은 장부를 내려놓았다. 검은 표지 한가운데, 왕실의 것이 아닌 인장이 찍혀 있었다.
+He set an old ledger on the table. In the middle of its black cover was a seal that did not belong to the royal house.
 
-서윤은 첫 장을 펼쳤다. 익숙한 이름들 사이로 이미 죽은 사람의 이름이 선명했다.
+Seo-yun opened the first page. Among the familiar names, one belonging to a dead man stood out sharply.
 
-“이걸 어디서 찾았죠?”
+"Where did you find this?"
 
-도겸은 대답 대신 창밖을 바라보았다.
+Instead of answering, Do-gyeom looked out the window.
 
-“그보다 먼저 정해야 할 게 있습니다. 이 이름을 세상에 내놓을 건지.”
+"There's something we have to decide first. Whether you're going to bring this name into the light."
 
-침묵이 길어졌다. 서윤은 장부를 덮지 않았다.
+The silence stretched. Seo-yun did not close the ledger.
 
-“내놓을 거예요. 이번에는, 누구도 모른 척하지 못하게.”`;
+"I will. This time, no one will be able to look away."`;
 
 const baseNodes: GraphNode[] = [
-  { key: "seoyun", name: "한서윤", tier_label: "주연" },
-  { key: "dogyeom", name: "강도겸", tier_label: "주연" },
-  { key: "taeha", name: "유태하", tier_label: "조연" },
-  { key: "yeonhwa", name: "연화", tier_label: "조연" },
-  { key: "chamberlain", name: "김 내관", tier_label: "단역" },
+  { key: "seoyun", name: "Seo-yun Han", tier_label: "Lead" },
+  { key: "dogyeom", name: "Do-gyeom Kang", tier_label: "Lead" },
+  { key: "taeha", name: "Tae-ha Yu", tier_label: "Supporting" },
+  { key: "yeonhwa", name: "Yeon-hwa", tier_label: "Supporting" },
+  { key: "chamberlain", name: "Chamberlain Kim", tier_label: "Minor" },
 ];
 
 const baseEdges: GraphEdge[] = [
-  { from: "seoyun", to: "dogyeom", label: "위태로운 공조" },
-  { from: "seoyun", to: "taeha", label: "경계" },
-  { from: "dogyeom", to: "taeha", label: "오랜 악연" },
-  { from: "seoyun", to: "yeonhwa", label: "단서 추적" },
-  { from: "yeonhwa", to: "chamberlain", label: "숨긴 거래" },
+  { from: "seoyun", to: "dogyeom", label: "Uneasy alliance" },
+  { from: "seoyun", to: "taeha", label: "Wary" },
+  { from: "dogyeom", to: "taeha", label: "Old rivals" },
+  { from: "seoyun", to: "yeonhwa", label: "Tracking clues" },
+  { from: "yeonhwa", to: "chamberlain", label: "Secret deal" },
 ];
 
 class ApiMessageError extends Error {}
@@ -129,7 +129,7 @@ async function request<T>(
   }
 }
 
-// 서버가 흘려보내는 진행 상황(server-sent events)을 받는다. 마지막은 done 또는 error.
+// Receives the progress the server streams back (server-sent events). The last event is done or error.
 async function streamPost(path: string, body: unknown, onEvent: (event: any) => void) {
   let response: Response;
   try {
@@ -197,7 +197,7 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!text.trim()) return setToast("쓰고 싶은 이야기를 적어 주세요.");
+    if (!text.trim()) return setToast("Please write the story you'd like to tell.");
     setLoading(true);
     try {
       const work = await request<{
@@ -212,24 +212,24 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
         {
           work_id: "mock-work",
           summary:
-            "죽음을 되돌린 서기관 한서윤이 능청스러운 조력자 강도겸과 함께 왕실의 비밀을 추적하는 100화 로맨스 판타지로 정리했어요.",
+            "Here's the setup: a 100-episode romance fantasy about Seo-yun Han, a royal scribe who came back from her own execution, and her teasing ally Do-gyeom Kang as they chase the palace's secrets.",
           pending: [
-            { key: "taeha", label: "왕실 기사이자 서윤을 의심하는 조연 ‘유태하’" },
-            { key: "yeonhwa", label: "실종 사건의 단서를 쥔 시녀 ‘연화’" },
+            { key: "taeha", label: "Tae-ha Yu, a royal knight (Supporting) who suspects Seo-yun" },
+            { key: "yeonhwa", label: "Yeon-hwa, a maid who holds the key to the disappearance" },
           ],
         },
       );
       const firstSentence = text.split(/[.!?。]/)[0].trim();
-      const targetMatch = text.match(/(\d+)\s*화/);
+      const targetMatch = text.match(/(\d+)\s*(?:episodes?|eps?|화)/i);
       setSetup({
         workId: work.work_id,
         summary: work.summary,
         pending: work.pending || [],
-        title: work.title || firstSentence || "새 작품",
+        title: work.title || firstSentence || "New story",
         target: work.target_eps || (targetMatch ? Number(targetMatch[1]) : 100),
       });
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "작품을 만들지 못했어요.");
+      setToast(error instanceof Error ? error.message : "Couldn't create the story.");
     } finally {
       setLoading(false);
     }
@@ -241,7 +241,7 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
       const result = await request<{ summary: string }>(
         `/api/works/${setup.workId}/pending/${item.key}`,
         { method: "POST", body: JSON.stringify({ approve }) },
-        { summary: approve ? "인물을 작품 설정에 추가했어요." : "인물 제안을 제외했어요." },
+        { summary: approve ? "Added the character to the story setup." : "Removed the character suggestion." },
       );
       setSetup({
         ...setup,
@@ -249,7 +249,7 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
       });
       setToast(result.summary);
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "인물 제안을 처리하지 못했어요.");
+      setToast(error instanceof Error ? error.message : "Couldn't process the character suggestion.");
     }
   }
 
@@ -263,15 +263,16 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
   return (
     <main className="create-shell">
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
-      <div className="create-brand"><span><Icon name="pen" size={17} /></span> 공동작가 에이전트</div>
+      <div className="create-brand"><span><Icon name="pen" size={17} /></span> Co-writer Agent</div>
       <section className={`create-card ${setup ? "reviewing" : ""}`}>
         <header>
-          <p className="eyebrow">새 연재 시작하기</p>
-          <h1>{setup ? "이렇게 이야기를 정리했어요" : "어떤 이야기를 함께 쓸까요?"}</h1>
+          <p className="eyebrow">Start a new serial</p>
+          <h1>{setup ? "Here's how I set up your story" : "What story shall we write together?"}</h1>
           {!setup && (
             <p>
-              쓰고 싶은 이야기를 편하게 적어 주세요. 제목, 분량, 주인공 성격이나
-              말투처럼 생각나는 것만 적어도 돼요. 필요한 인물은 AI가 채워 드려요.
+              Describe the story you want to write, in any form. A title, length,
+              or your lead's personality and way of speaking is plenty. The AI
+              will fill in any characters you need.
             </p>
           )}
         </header>
@@ -279,28 +280,28 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
           <form onSubmit={submit}>
             <div className="story-input-wrap">
               <textarea
-                aria-label="쓰고 싶은 이야기"
+                aria-label="The story you want to write"
                 value={text}
                 onChange={(event) => setText(event.target.value)}
-                placeholder="달이 잠든 궁전. 로판 100화쯤. 죽음을 되돌린 서기관 한서윤이 왕실 비밀을 밝히는 이야기. 서윤은 냉철한데 약자한테는 다정하고, 강도겸은 능청스러운 조력자."
+                placeholder="The Palace Where the Moon Sleeps. Romance fantasy, about 100 episodes. A royal scribe who came back from her own execution uncovers the palace's secrets. Seo-yun is cold but gentle with the weak; Do-gyeom is a teasing, easygoing ally."
                 rows={9}
                 disabled={loading}
               />
-              <span>{text.length}자</span>
+              <span>{text.length} chars</span>
             </div>
             {loading && (
               <div className="setup-loading" role="status">
                 <span className="loading-spark"><Icon name="spark" size={18} /></span>
                 <div>
-                  <strong>이야기를 정리하는 중</strong>
-                  <p>인물과 세계관을 살펴보고 있어요. 10~20초 정도 걸릴 수 있어요.</p>
+                  <strong>Setting up your story</strong>
+                  <p>Looking over the characters and the world. This can take 10 to 20 seconds.</p>
                 </div>
               </div>
             )}
             <div className="create-footer">
-              <p><Icon name="spark" size={14} /> AI가 쓴 글과 기록은 작가가 확인한 뒤 확정돼요.</p>
+              <p><Icon name="spark" size={14} /> Anything the AI writes or records is finalized only after you check it.</p>
               <button className="primary-button" disabled={loading || !text.trim()}>
-                {loading ? "이야기를 정리하는 중" : "작품 만들기"}
+                {loading ? "Setting up your story" : "Create story"}
                 {!loading && <Icon name="arrow" />}
               </button>
             </div>
@@ -315,10 +316,10 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
               <section className="setup-pending">
                 <div className="setup-pending-head">
                   <div>
-                    <h2>AI가 추가한 인물</h2>
-                    <p>이야기에 필요한 인물을 제안했어요. 작품에 넣을지 선택해 주세요.</p>
+                    <h2>Characters added by the AI</h2>
+                    <p>These characters were suggested for your story. Choose whether to include them.</p>
                   </div>
-                  <span>{setup.pending.length}명</span>
+                  <span>{setup.pending.length}</span>
                 </div>
                 <div className="setup-character-list">
                   {setup.pending.map((item) => (
@@ -326,8 +327,8 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
                       <div className="pending-avatar"><Icon name="users" size={18} /></div>
                       <p>{item.label}</p>
                       <div>
-                        <button onClick={() => decide(item, false)}>거절</button>
-                        <button className="approve" onClick={() => decide(item, true)}>승인</button>
+                        <button onClick={() => decide(item, false)}>Reject</button>
+                        <button className="approve" onClick={() => decide(item, true)}>Approve</button>
                       </div>
                     </article>
                   ))}
@@ -336,13 +337,13 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
             ) : (
               <div className="review-complete">
                 <span><Icon name="check" size={16} /></span>
-                작품 설정을 모두 확인했어요. 이제 첫 화를 준비해 볼까요?
+                You've checked the whole story setup. Ready to prepare the first episode?
               </div>
             )}
             <div className="review-actions">
-              <button className="secondary-button" onClick={() => setSetup(null)}>다시 적기</button>
+              <button className="secondary-button" onClick={() => setSetup(null)}>Rewrite</button>
               <button className="primary-button" disabled={setup.pending.length > 0} onClick={startWriting}>
-                집필 시작 <Icon name="arrow" />
+                Start writing <Icon name="arrow" />
               </button>
             </div>
           </div>
@@ -357,7 +358,7 @@ function Toast({ message, onClose }: { message: string; onClose: () => void }) {
     const timer = setTimeout(onClose, 3500);
     return () => clearTimeout(timer);
   }, [message, onClose]);
-  return <div className="toast" role="status">{message}<button onClick={onClose} aria-label="알림 닫기">×</button></div>;
+  return <div className="toast" role="status">{message}<button onClick={onClose} aria-label="Dismiss notification">×</button></div>;
 }
 
 function RelationshipGraph({ workId, episode, version }: { workId: string; episode: number; version: number }) {
@@ -372,9 +373,9 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
       .catch(() => {});
   }, [workId, episode, version]);
 
-  // 주연을 앞에 두고 원 위에 고르게 놓는다
+  // Put leads first and space everyone evenly around a circle
   const positions = useMemo(() => {
-    const order = ["주연", "조연", "단역"];
+    const order = ["Lead", "Supporting", "Minor"];
     const sorted = [...nodes].sort((a, b) => order.indexOf(a.tier_label) - order.indexOf(b.tier_label));
     const r = sorted.length > 1 ? 125 : 0;
     return Object.fromEntries(sorted.map((n, i) => {
@@ -382,17 +383,17 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
       return [n.key, [210 + r * Math.cos(a), 170 + r * Math.sin(a)] as [number, number]];
     }));
   }, [nodes]);
-  const nodeColor = (tier: string) => tier === "주연" ? "#455f56" : tier === "조연" ? "#b27658" : "#8e938e";
-  const radius = (tier: string) => tier === "주연" ? 28 : tier === "조연" ? 22 : 17;
+  const nodeColor = (tier: string) => tier === "Lead" ? "#455f56" : tier === "Supporting" ? "#b27658" : "#8e938e";
+  const radius = (tier: string) => tier === "Lead" ? 28 : tier === "Supporting" ? 22 : 17;
 
   async function selectNode(node: GraphNode) {
     setSelected(node);
     const descriptions: Record<string, string> = {
-      한서윤: "위기를 기회로 바꾸는 냉철한 서기관. 진실 앞에서는 좀처럼 물러서지 않는다.",
-      강도겸: "가벼운 웃음 뒤에 오래된 목적을 숨긴 북부의 공작. 서윤의 선택을 기다리고 있다.",
-      유태하: "왕실의 명을 따르지만 옳고 그름 사이에서 흔들리는 젊은 기사.",
-      연화: "사라진 진실의 열쇠를 쥔 시녀. 아직 누구의 편인지 알 수 없다.",
-      "김 내관": "궁의 소문과 비밀 통로를 누구보다 많이 아는 인물.",
+      "Seo-yun Han": "A cool-headed scribe who turns crises into chances. She rarely backs down when the truth is at stake.",
+      "Do-gyeom Kang": "A northern duke who hides an old purpose behind a light smile. He is waiting to see what Seo-yun will choose.",
+      "Tae-ha Yu": "A young knight who follows the royal command but wavers between right and wrong.",
+      "Yeon-hwa": "A maid who holds the key to the vanished truth. No one can tell yet whose side she is on.",
+      "Chamberlain Kim": "Someone who knows the palace's rumors and secret passages better than anyone.",
     };
     try {
       const data = await request<{ summary: string }>(
@@ -406,15 +407,15 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
     }
   }
 
-  if (!nodes.length) return <div className="graph-wrap"><p className="person-card">아직 등록된 인물이 없어요.</p></div>;
+  if (!nodes.length) return <div className="graph-wrap"><p className="person-card">No characters have been added yet.</p></div>;
 
   return (
     <div className="graph-wrap">
-      <svg viewBox="0 0 420 340" role="img" aria-label={`${episode}화 인물 관계도`}>
+      <svg viewBox="0 0 420 340" role="img" aria-label={`Relationship map for episode ${episode}`}>
         {edges.filter((edge) => positions[edge.from] && positions[edge.to]).map((edge) => {
           const [x1, y1] = positions[edge.from];
           const [x2, y2] = positions[edge.to];
-          return <g key={`${edge.from}-${edge.to}`}><line x1={x1} y1={y1} x2={x2} y2={y2} className="graph-line" /><rect x={(x1 + x2) / 2 - 27} y={(y1 + y2) / 2 - 9} width="54" height="18" rx="9" className="edge-label-bg" /><text x={(x1 + x2) / 2} y={(y1 + y2) / 2 + 3} className="edge-label">{edge.label}</text></g>;
+          return <g key={`${edge.from}-${edge.to}`}><line x1={x1} y1={y1} x2={x2} y2={y2} className="graph-line" /><rect x={(x1 + x2) / 2 - Math.max(54, edge.label.length * 6.2 + 16) / 2} y={(y1 + y2) / 2 - 9} width={Math.max(54, edge.label.length * 6.2 + 16)} height="18" rx="9" className="edge-label-bg" /><text x={(x1 + x2) / 2} y={(y1 + y2) / 2 + 3} className="edge-label">{edge.label}</text></g>;
         })}
         {nodes.map((node) => {
           const [x, y] = positions[node.key];
@@ -468,13 +469,13 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
       setSelectedOption(null);
       setCustom("");
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "다음 화를 준비하지 못했어요.");
+      setToast(error instanceof Error ? error.message : "Couldn't prepare the next episode.");
     }
     setPhase("idle");
   }
 
   async function writeEpisode() {
-    if (selectedOption === null && !custom.trim()) return setToast("이야기 방향을 하나 선택해 주세요.");
+    if (selectedOption === null && !custom.trim()) return setToast("Please choose a story direction.");
     type Result = { ep: number; text: string; summary: string; checks: string[]; pending: Pending[] };
     const body = selectedOption !== null ? { ep: nextEp, option_index: selectedOption } : { ep: nextEp, custom };
     setPhase("writing");
@@ -483,9 +484,9 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
       let data: Result | null = null;
       if (USE_MOCK) {
         data = await request<Result>(`/api/works/${workId}/episodes`, { method: "POST", body: JSON.stringify(body) },
-          { ep: nextEp, text: mockText, summary: "왕실 장부에서 죽은 사람의 이름을 발견한 서윤이 진실을 공개하기로 결심했다.", checks: [], pending: [] });
+          { ep: nextEp, text: mockText, summary: "Seo-yun found a dead man's name in the royal ledger and resolved to make the truth public.", checks: [], pending: [] });
       } else {
-        // 본문은 써지는 대로 화면에 붙이고, 기록 단계로 넘어가면 표시를 바꾼다
+        // Append the text to the screen as it is written; switch the display once recording begins
         await streamPost(`/api/works/${workId}/episodes/stream`, body, (event) => {
           if (event.type === "text") setText((current) => current + event.delta);
           else if (event.type === "phase") setPhase(event.phase);
@@ -508,7 +509,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
       setPhase("done");
     } catch (error) {
       setPhase("idle");
-      setToast(error instanceof Error ? error.message : "원고를 완성하지 못했어요.");
+      setToast(error instanceof Error ? error.message : "Couldn't finish the manuscript.");
     }
   }
 
@@ -529,7 +530,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
       setGraphEpisode(ep);
       setPhase("done");
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "원고를 불러오지 못했어요.");
+      setToast(error instanceof Error ? error.message : "Couldn't load the manuscript.");
     }
   }
 
@@ -538,77 +539,78 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
       const data = await request<{ summary: string }>(
         `/api/works/${workId}/pending/${item.key}`,
         { method: "POST", body: JSON.stringify({ approve }) },
-        { summary: approve ? "작가의 설정으로 확정했어요." : "제안에서 제외했어요." },
+        { summary: approve ? "Confirmed as the author's setting." : "Removed from the suggestions." },
       );
       setPending((current) => current.filter((pendingItem) => pendingItem.key !== item.key));
       setGraphVersion((v) => v + 1);
       setToast(data.summary);
     } catch (error) {
-      setToast(error instanceof Error ? error.message : "처리하지 못했어요.");
+      setToast(error instanceof Error ? error.message : "Couldn't process that.");
     }
   }
 
   const selectedSummary = useMemo(() => episodes.find((item) => item.ep === selectedEpisode)?.summary, [episodes, selectedEpisode]);
   const inProgress = ["writing", "recording"].includes(phase);
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
 
   return (
     <div className="studio-shell">
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
       <header className="topbar">
         <div className="brand-mark"><Icon name="pen" size={16} /></div>
-        <div className="topbar-title"><strong>{title}</strong><span>{lastEp} / {target}화</span></div>
-        <div className="save-state"><span /><span>모든 변경사항 저장됨</span></div>
+        <div className="topbar-title"><strong>{title}</strong><span>{lastEp} / {target} episodes</span></div>
+        <div className="save-state"><span /><span>All changes saved</span></div>
       </header>
       <nav className="mobile-tabs">
-        <button className={mobilePanel === "episodes" ? "active" : ""} onClick={() => setMobilePanel("episodes")}>화 목록</button>
-        <button className={mobilePanel === "writing" ? "active" : ""} onClick={() => setMobilePanel("writing")}>집필 흐름</button>
-        <button className={mobilePanel === "relations" ? "active" : ""} onClick={() => setMobilePanel("relations")}>인물 관계</button>
+        <button className={mobilePanel === "episodes" ? "active" : ""} onClick={() => setMobilePanel("episodes")}>Episodes</button>
+        <button className={mobilePanel === "writing" ? "active" : ""} onClick={() => setMobilePanel("writing")}>Writing</button>
+        <button className={mobilePanel === "relations" ? "active" : ""} onClick={() => setMobilePanel("relations")}>Relationships</button>
       </nav>
       <div className="three-columns">
         <aside className={`episode-sidebar ${mobilePanel === "episodes" ? "mobile-active" : ""}`}>
           <div className="sidebar-head">
-            <p>연재 진행</p>
-            <div><strong>{lastEp}</strong><span> / {target}화</span></div>
+            <p>Serial progress</p>
+            <div><strong>{lastEp}</strong><span> / {target} episodes</span></div>
             <div className="progress-track"><i style={{ width: `${lastEp / target * 100}%` }} /></div>
           </div>
-          <div className="episode-list-head"><span>화 목록</span><span>최신순</span></div>
+          <div className="episode-list-head"><span>Episodes</span><span>Newest first</span></div>
           <div className="episode-list">
-            {episodes.map((episode) => <button key={episode.ep} className={selectedEpisode === episode.ep ? "selected" : ""} onClick={() => loadEpisode(episode.ep)}><span className="ep-number">{episode.ep}화</span><span className="ep-summary">{episode.summary}</span></button>)}
+            {episodes.map((episode) => <button key={episode.ep} className={selectedEpisode === episode.ep ? "selected" : ""} onClick={() => loadEpisode(episode.ep)}><span className="ep-number">Ep. {episode.ep}</span><span className="ep-summary">{episode.summary}</span></button>)}
           </div>
         </aside>
 
         <main className={`writing-panel ${mobilePanel === "writing" ? "mobile-active" : ""}`}>
           <div className="writing-inner">
-            <div className="section-heading"><div><p className="eyebrow">{options.length && phase === "idle" ? "이야기 방향 선택" : `${selectedEpisode}화`}</p><h1>{options.length && phase === "idle" ? "다음 화는 어떻게 이어갈까요?" : phase === "done" ? "완성된 원고" : "집필 흐름"}</h1></div>{phase === "done" && <span className="draft-badge">초안</span>}</div>
+            <div className="section-heading"><div><p className="eyebrow">{options.length && phase === "idle" ? "Choose a direction" : `Episode ${selectedEpisode}`}</p><h1>{options.length && phase === "idle" ? "How should the next episode go?" : phase === "done" ? "Finished manuscript" : "Writing"}</h1></div>{phase === "done" && <span className="draft-badge">Draft</span>}</div>
 
             {!options.length && phase !== "done" && (
               <section className="empty-writing">
                 <div className="spark-circle"><Icon name="spark" size={25} /></div>
-                <h2>{nextEp}화의 이야기를 시작해 볼까요?</h2>
-                <p>지금까지의 인물과 사건을 바탕으로<br />이어질 방향을 몇 가지 제안해 드릴게요.</p>
-                <button className="primary-button" onClick={prepare} disabled={phase === "planning"}>{phase === "planning" ? "선택지를 만드는 중" : <>다음 화 준비 <Icon name="arrow" /></>}</button>
+                <h2>Ready to start episode {nextEp}?</h2>
+                <p>Based on the characters and events so far,<br />I'll suggest a few directions the story could take.</p>
+                <button className="primary-button" onClick={prepare} disabled={phase === "planning"}>{phase === "planning" ? "Creating options" : <>Prepare next episode <Icon name="arrow" /></>}</button>
               </section>
             )}
 
             {options.length > 0 && phase === "idle" && (
               <>
                 <div className="option-grid">
-                  {options.map((option, index) => <button key={option.title} className={`option-card ${selectedOption === index ? "selected" : ""}`} onClick={() => { setSelectedOption(index); setCustom(""); }}><div className="option-top"><span className={`axis axis-${index}`}>{option.axis_label}</span><span className="select-dot">{selectedOption === index && <i />}</span></div><h2>{option.title}</h2><p>{option.summary}</p>{elementsText(option.new_elements) && <div className="new-elements"><span>새로 등장</span>{elementsText(option.new_elements)}</div>}</button>)}
+                  {options.map((option, index) => <button key={option.title} className={`option-card ${selectedOption === index ? "selected" : ""}`} onClick={() => { setSelectedOption(index); setCustom(""); }}><div className="option-top"><span className={`axis axis-${index}`}>{option.axis_label}</span><span className="select-dot">{selectedOption === index && <i />}</span></div><h2>{option.title}</h2><p>{option.summary}</p>{elementsText(option.new_elements) && <div className="new-elements"><span>New this episode</span>{elementsText(option.new_elements)}</div>}</button>)}
                 </div>
-                <div className="custom-direction"><label>직접 입력</label><textarea value={custom} onChange={(e) => { setCustom(e.target.value); setSelectedOption(null); }} placeholder="원하는 다음 화의 방향을 자유롭게 적어주세요." rows={3} /></div>
-                <div className="action-row"><button className="primary-button" onClick={writeEpisode}>이 방향으로 집필하기 <Icon name="arrow" /></button></div>
+                <div className="custom-direction"><label>Write your own</label><textarea value={custom} onChange={(e) => { setCustom(e.target.value); setSelectedOption(null); }} placeholder="Describe the direction you want the next episode to take." rows={3} /></div>
+                <div className="action-row"><button className="primary-button" onClick={writeEpisode}>Write it this way <Icon name="arrow" /></button></div>
               </>
             )}
 
             {inProgress && (
               <section className="generation-state">
                 <div className="generating-orbit"><Icon name="spark" size={24} /></div>
-                <h2>{phase === "writing" ? "이야기를 쓰고 있어요" : "이번 화에서 생긴 일을 기록하고 있어요"}</h2>
-                <p>{phase === "writing" ? `${text.length.toLocaleString()}자 썼어요. 한 화는 보통 1분 남짓 걸려요.` : "인물, 관계, 소품 변화를 정리하는 중이에요."}</p>
+                <h2>{phase === "writing" ? "Writing your story" : "Recording what happened in this episode"}</h2>
+                <p>{phase === "writing" ? `${words} words written. An episode usually takes a little over a minute.` : "Sorting out changes to characters, relationships, and props."}</p>
                 <div className="steps">
                   {[
-                    ["writing", "집필 중"],
-                    ["recording", "기록 중"],
+                    ["writing", "Writing"],
+                    ["recording", "Recording"],
                   ].map(([key, label], index) => {
                     const order = { writing: 0, recording: 1 };
                     const current = order[phase as keyof typeof order];
@@ -625,20 +627,20 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
             {phase === "done" && (
               <div className="finished-content">
                 <section className="episode-copy">{text.split("\n").map((paragraph, index) => paragraph ? <p key={index}>{paragraph}</p> : <br key={index} />)}</section>
-                <section className="created-summary"><div className="summary-icon"><Icon name="spark" /></div><div><h3>이번 화에서 생긴 것</h3><p style={{ whiteSpace: "pre-line" }}>{summary}</p></div></section>
-                {checks.length > 0 && <section className="checks-box"><h3><span>!</span> 확인해 주세요</h3><ul>{checks.map((check) => <li key={check}>{check}</li>)}</ul></section>}
-                {pending.length > 0 && <section className="pending-box"><div className="pending-head"><div><h3>승인 대기</h3><p>확정하기 전까지 작품 설정에 반영되지 않아요.</p></div><span>{pending.length}건</span></div>{pending.map((item) => <div className="pending-item" key={item.key}><div className="pending-avatar"><Icon name="users" size={17} /></div><p>{item.label}</p><div><button onClick={() => decide(item, false)}>거절</button><button className="approve" onClick={() => decide(item, true)}>승인</button></div></div>)}</section>}
-                <div className="action-row"><button className="primary-button" onClick={prepare} disabled={phase !== "done"}>{nextEp}화 준비 <Icon name="arrow" /></button></div>
+                <section className="created-summary"><div className="summary-icon"><Icon name="spark" /></div><div><h3>What happened in this episode</h3><p style={{ whiteSpace: "pre-line" }}>{summary}</p></div></section>
+                {checks.length > 0 && <section className="checks-box"><h3><span>!</span> Please check</h3><ul>{checks.map((check) => <li key={check}>{check}</li>)}</ul></section>}
+                {pending.length > 0 && <section className="pending-box"><div className="pending-head"><div><h3>Waiting for approval</h3><p>These won't be added to your story setup until you confirm them.</p></div><span>{pending.length}</span></div>{pending.map((item) => <div className="pending-item" key={item.key}><div className="pending-avatar"><Icon name="users" size={17} /></div><p>{item.label}</p><div><button onClick={() => decide(item, false)}>Reject</button><button className="approve" onClick={() => decide(item, true)}>Approve</button></div></div>)}</section>}
+                <div className="action-row"><button className="primary-button" onClick={prepare} disabled={phase !== "done"}>Prepare episode {nextEp} <Icon name="arrow" /></button></div>
               </div>
             )}
           </div>
         </main>
 
         <aside className={`relation-panel ${mobilePanel === "relations" ? "mobile-active" : ""}`}>
-          <div className="relation-head"><div><p>인물 관계</p><span>{graphEpisode ? `${graphEpisode}화 시점` : "연재 시작 전"}</span></div><Icon name="users" size={19} /></div>
+          <div className="relation-head"><div><p>Relationships</p><span>{graphEpisode ? `As of episode ${graphEpisode}` : "Before the serial starts"}</span></div><Icon name="users" size={19} /></div>
           <RelationshipGraph workId={workId} episode={graphEpisode} version={graphVersion} />
-          <div className="graph-legend"><span><i className="lead" />주연</span><span><i className="support" />조연</span><span><i className="minor" />단역</span></div>
-          <div className="timeline-control"><div><span>{lastEp ? "1화" : "시작"}</span><strong>{graphEpisode ? `${graphEpisode}화` : "시작 전"}</strong><span>{lastEp}화</span></div><input type="range" min={lastEp ? 1 : 0} disabled={!lastEp} max={Math.max(lastEp, 1)} value={graphEpisode} onChange={(e) => setGraphEpisode(Number(e.target.value))} /><p>슬라이더를 움직여 화별 관계 변화를 확인하세요.</p></div>
+          <div className="graph-legend"><span><i className="lead" />Lead</span><span><i className="support" />Supporting</span><span><i className="minor" />Minor</span></div>
+          <div className="timeline-control"><div><span>{lastEp ? "Ep. 1" : "Start"}</span><strong>{graphEpisode ? `Episode ${graphEpisode}` : "Not started"}</strong><span>Ep. {lastEp}</span></div><input type="range" min={lastEp ? 1 : 0} disabled={!lastEp} max={Math.max(lastEp, 1)} value={graphEpisode} onChange={(e) => setGraphEpisode(Number(e.target.value))} /><p>Move the slider to see how relationships change from episode to episode.</p></div>
         </aside>
       </div>
     </div>

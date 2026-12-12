@@ -115,7 +115,7 @@ def test_portrait_absorbs_older_facets_in_context(db, work):
     doyun = next(c for c in db.context_data(work, 4, ["도윤"])["characters"])
     assert doyun["portrait"]["text"] == "정리된 인물상"
     assert [f["text"] for f in doyun["facets"]] == ["새 면"]
-    # 그래프에는 옛 면이 그대로 남아 있다
+    # the graph still keeps the old facet
     assert [f["text"] for f in db.get_character(work, "도윤", 3)["facets"]] == ["옛 면", "새 면"]
 
 
@@ -143,7 +143,7 @@ def test_rebuild_matches_incremental(db, work):
 def test_role_changes_over_time(db, work):
     setup_cast(db, work)
     db.commit_episode(work, 1, "", ex(new_entities=[{"type": "Character", "name": "조언겸"}], characters_present=["조언겸"]))
-    db.commit_episode(work, 2, "", ex(characters_present=["조언겸"]))  # 다시 등장 → 조연
+    db.commit_episode(work, 2, "", ex(characters_present=["조언겸"]))  # reappears -> support
     out = db.commit_episode(work, 3, "", ex(changes=[{"kind": "role", "subject": "조언겸", "value": "main"},
                                                       {"kind": "role", "subject": "지안", "value": "support"}]))
     assert out["roles"] == [{"who": "조언겸", "from": "support", "to": "main"}, {"who": "지안", "from": "main", "to": "support"}]
@@ -151,7 +151,7 @@ def test_role_changes_over_time(db, work):
     assert db.get_character(work, "지안", 2)["tier"] == "main"
     tiers = {n["name"]: n["tier"] for n in db.graph_at(work, 1)["nodes"]}
     assert tiers["조언겸"] == "extra" and tiers["지안"] == "main"
-    db.upsert_character(work, "지안", {"tier": "main"}, [], "author")  # 작가가 되돌림
+    db.upsert_character(work, "지안", {"tier": "main"}, [], "author")  # author reverts it
     assert db.get_character(work, "지안", 3)["tier"] == "main"
     before = db.get_character(work, "조언겸", 2)["tier"]
     db.rebuild(work)

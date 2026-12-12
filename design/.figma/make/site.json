@@ -1,5 +1,5 @@
 {
-  "description": "웹소설 작가가 AI와 함께 다음 화를 구상하고 집필하며, 원고와 인물 관계 변화를 검토해 연재를 체계적으로 관리합니다.",
+  "description": "A co-writer for web serial authors: plan and write each next episode with AI, then review the manuscript and how character relationships change, so your serial stays organized.",
   "robots": {
     "index": false
   },

@@ -1,4 +1,4 @@
-"""도구 입력 모델. 검증 실패 메시지는 presenter가 사람이 읽는 문장으로 바꾼다."""
+"""Tool input models. The presenter turns validation failure messages into human-readable sentences."""
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator

@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700&family=Noto+Serif+KR:wght@400;500;600&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:wght@400;500;600&display=swap");
 @import "tailwindcss";
 
 :root {
@@ -9,7 +9,7 @@
   --green: #39584e;
   --green-2: #4b6b60;
   --cream: #fbfaf6;
-  font-family: "Noto Sans KR", sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--ink);
   background: #fff;
 }
@@ -31,10 +31,10 @@
 .create-card { max-width: 940px; margin: auto; padding: 50px 60px 38px; background: rgba(255,255,255,.94); border: 1px solid #e4e9e4; border-radius: 20px; box-shadow: 0 20px 60px rgba(43,62,53,.08); }
 .create-card > header { margin-bottom: 36px; }
 .eyebrow { color: #698078; text-transform: uppercase; letter-spacing: .11em; font-weight: 700; font-size: 11px; }
-.create-card h1 { margin-top: 8px; font-family: "Noto Serif KR", serif; font-size: 30px; letter-spacing: -.05em; font-weight: 600; }
+.create-card h1 { margin-top: 8px; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 30px; letter-spacing: -.05em; font-weight: 600; }
 .create-card header > p:last-child { margin-top: 10px; color: var(--muted); font-size: 14px; }
 .story-input-wrap { position: relative; }
-.story-input-wrap textarea { width: 100%; min-height: 230px; padding: 22px 24px 40px; resize: vertical; border: 1px solid #dce3de; border-radius: 14px; background: #fbfcfb; font-family: "Noto Serif KR", serif; font-size: 16px; line-height: 1.9; transition: .2s; }
+.story-input-wrap textarea { width: 100%; min-height: 230px; padding: 22px 24px 40px; resize: vertical; border: 1px solid #dce3de; border-radius: 14px; background: #fbfcfb; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 16px; line-height: 1.9; transition: .2s; }
 .story-input-wrap textarea::placeholder { color: #a4aca7; }
 .story-input-wrap textarea:focus { background: white; border-color: #7e998f; outline: none; box-shadow: 0 0 0 4px rgba(77,111,98,.09); }
 .story-input-wrap > span { position: absolute; right: 16px; bottom: 13px; color: #a1a8a4; font-size: 10px; }
@@ -49,7 +49,7 @@
 .setup-review { padding-top: 2px; }
 .setup-summary { padding: 22px; display: flex; align-items: flex-start; gap: 14px; border-radius: 12px; background: #f0f5f2; }
 .setup-summary > span { width: 34px; height: 34px; display: grid; place-items: center; flex: none; border-radius: 9px; color: var(--green); background: white; }
-.setup-summary p { padding-top: 4px; color: #4f5e56; font-family: "Noto Serif KR", serif; font-size: 14px; line-height: 1.85; }
+.setup-summary p { padding-top: 4px; color: #4f5e56; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 14px; line-height: 1.85; }
 .setup-pending { margin-top: 28px; }
 .setup-pending-head { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 12px; }
 .setup-pending-head h2 { font-size: 14px; font-weight: 700; }
@@ -75,7 +75,7 @@
 .topbar { height: 57px; padding: 0 18px; display: flex; align-items: center; border-bottom: 1px solid var(--line); }
 .brand-mark { width: 29px; height: 29px; margin-right: 11px; }
 .topbar-title { display: flex; align-items: center; gap: 10px; }
-.topbar-title strong { font-family: "Noto Serif KR", serif; font-size: 14px; }
+.topbar-title strong { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 14px; }
 .topbar-title span { padding: 3px 7px; border-radius: 6px; background: #f0f3f1; color: #647069; font-size: 10px; }
 .save-state { margin-left: auto; display: flex; align-items: center; gap: 7px; color: #8b938e; font-size: 10px; }
 .save-state > span:first-child { width: 6px; height: 6px; border-radius: 50%; background: #7ba191; }
@@ -84,7 +84,7 @@
 .sidebar-head { padding: 24px 19px 20px; border-bottom: 1px solid var(--line); }
 .sidebar-head > p { color: #7a847e; font-size: 10px; font-weight: 700; }
 .sidebar-head > div:nth-child(2) { margin-top: 5px; }
-.sidebar-head strong { font-family: "Noto Serif KR", serif; font-size: 22px; }
+.sidebar-head strong { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 22px; }
 .sidebar-head span { color: #969d99; font-size: 11px; }
 .progress-track { height: 3px; margin-top: 13px; overflow: hidden; border-radius: 4px; background: #e7ebe8; }
 .progress-track i { display: block; height: 100%; background: #638176; }
@@ -100,11 +100,11 @@
 .writing-panel { overflow-y: auto; background: white; }
 .writing-inner { width: min(100%, 760px); margin: auto; padding: 32px 42px 80px; }
 .section-heading { min-height: 54px; display: flex; align-items: flex-start; justify-content: space-between; }
-.section-heading h1 { margin-top: 5px; font-family: "Noto Serif KR", serif; font-size: 23px; font-weight: 600; letter-spacing: -.04em; }
+.section-heading h1 { margin-top: 5px; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 23px; font-weight: 600; letter-spacing: -.04em; }
 .draft-badge { padding: 4px 8px; border: 1px solid #dfe4e1; border-radius: 5px; color: #78817c; font-size: 10px; }
 .empty-writing { min-height: calc(100vh - 190px); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
 .spark-circle { width: 52px; height: 52px; margin-bottom: 20px; display: grid; place-items: center; border-radius: 50%; color: #587469; background: #edf3ef; }
-.empty-writing h2, .generation-state h2 { font-family: "Noto Serif KR", serif; font-size: 19px; font-weight: 600; }
+.empty-writing h2, .generation-state h2 { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 19px; font-weight: 600; }
 .empty-writing p, .generation-state p { margin: 10px 0 24px; color: #89918c; font-size: 12px; line-height: 1.8; }
 .option-grid { margin-top: 24px; display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
 .option-card { min-height: 188px; padding: 17px; text-align: left; border: 1px solid #e1e6e2; border-radius: 11px; background: white; transition: .2s; }
@@ -117,7 +117,7 @@
 .axis-3 { color: #7a692e; background: #f7f2dd; }
 .select-dot { width: 16px; height: 16px; padding: 3px; border: 1px solid #cbd3ce; border-radius: 50%; }
 .select-dot i { display: block; width: 100%; height: 100%; border-radius: 50%; background: var(--green); }
-.option-card h2 { margin-top: 13px; font-family: "Noto Serif KR", serif; font-size: 15px; font-weight: 600; }
+.option-card h2 { margin-top: 13px; font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 15px; font-weight: 600; }
 .option-card > p { min-height: 43px; margin-top: 7px; color: #7c857f; font-size: 10px; line-height: 1.65; }
 .new-elements { margin-top: 12px; padding-top: 10px; border-top: 1px solid #edf0ee; color: #626e67; font-size: 9px; }
 .new-elements span { margin-right: 7px; color: #a0a7a3; }
@@ -137,7 +137,7 @@
 .steps .current > span { border-color: var(--green); box-shadow: 0 0 0 4px #edf2ef; }
 .steps .complete > span { color: white; border-color: var(--green); background: var(--green); }
 .finished-content { margin-top: 25px; }
-.episode-copy { padding: 32px 8px 38px; border-top: 1px solid var(--line); font-family: "Noto Serif KR", serif; font-size: 15px; line-height: 2.15; color: #313733; }
+.episode-copy { padding: 32px 8px 38px; border-top: 1px solid var(--line); font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 15px; line-height: 2.15; color: #313733; }
 .episode-copy p { margin-bottom: 5px; }
 .created-summary { padding: 18px; display: flex; gap: 13px; border-radius: 10px; background: #f1f5f2; }
 .summary-icon { width: 30px; height: 30px; flex: none; display: grid; place-items: center; border-radius: 8px; color: #4f6e62; background: white; }

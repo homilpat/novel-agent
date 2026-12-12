@@ -1,4 +1,4 @@
-"""MCP 도구 정의. 입력 검증 → graph 호출 → presenter 문장. Cypher와 문장 만들기는 여기서 하지 않는다."""
+"""MCP tool definitions. Validate input → call graph → presenter sentence. No Cypher and no wording here."""
 import sys
 import traceback
 from typing import Literal
@@ -14,9 +14,9 @@ from .schema import Extraction
 mcp = FastMCP(
     "novel",
     instructions=(
-        "웹소설 연재를 돕는 기록관입니다. 집필 순서: context_for로 맥락 받기 → 본문 쓰기 → "
-        "commit_episode로 그 화 기록. 직전 화를 기록하지 않으면 다음 화 맥락을 받을 수 없습니다. "
-        "모든 도구는 summary와 data를 돌려줍니다. 작가에게는 summary만 그대로 보여 주고, data는 다음 호출에만 쓰세요."
+        "Record keeper for serialized web fiction. Writing loop: get context with context_for → write the episode → "
+        "record it with commit_episode. The next episode's context is refused until the previous episode is recorded. "
+        "Every tool returns summary and data. Show the author only the summary as is; use data only for later calls."
     ),
 )
 
@@ -52,7 +52,7 @@ def work(
     target_eps: int = 100,
     logline: str = "",
 ) -> dict:
-    """작품 만들기(create: title, genre, target_eps, logline) 또는 조회(get: work_id)."""
+    """Create a story (create: title, genre, target_eps, logline) or look one up (get: work_id)."""
     def fn():
         if action == "create":
             if not title:
@@ -78,10 +78,11 @@ def character(
     never: list[str] | None = None,
     origin: Literal["author", "ai"] = "author",
 ) -> dict:
-    """인물 등록, 수정(upsert) 또는 조회(get). 이름으로 찾아서 있으면 넘긴 항목만 고친다.
+    """Add or update a character (upsert) or look one up (get). Found by name; only the given fields change.
+    tier: main (lead), support, extra (minor). A tier change is recorded as of the last recorded episode.
     personality: {core, inner, situational: [{when, behavior}], speech, charm_points: []}
-    arc: {lie, truth, direction}. backstory: [{when, event, shaped}]. never: 이 인물이 절대 하지 않는 행동 목록.
-    origin: 작가가 정한 값이면 author, AI가 추정해 채운 값이면 ai."""
+    arc: {lie, truth, direction}. backstory: [{when, event, shaped}]. never: things this character would never do.
+    origin: author if the author decided the values, ai if an AI inferred them."""
     def fn():
         if not name:
             raise Rejected("need_name")
@@ -97,34 +98,37 @@ def character(
 
 @mcp.tool()
 def context_for(work_id: str, ep: int, characters: list[str] | None = None) -> dict:
-    """ep화를 쓰기 전에 부른다. 최근 흐름, 등장 예정 인물의 그 시점 상태, 관계, 소지품을 맥락 글로 돌려준다.
-    characters를 안 주면 직전 화 등장인물을 쓴다. 직전 화가 기록되지 않았으면 거부된다."""
+    """Call before writing episode ep. Returns the writing context: recent episodes, and the likely cast with their
+    state as of the previous episode, relationships and items. Without characters, uses the active leads plus the
+    previous episode's cast. Refused if the previous episode has not been recorded."""
     def fn():
         d = graph.context_data(work_id, ep, characters)
-        return f"{ep}화 집필 맥락을 준비했어요.", {"context": presenter.context(d)}
+        return f"Prepared the writing context for episode {ep}.", {"context": presenter.context(d)}
 
     return _run("context_for", work_id, fn)
 
 
 @mcp.tool()
 def commit_episode(work_id: str, ep: int, text: str, extraction: dict) -> dict:
-    """한 화를 다 쓴 뒤 반드시 부른다. text는 본문 전체. 인물, 소품, 장소는 이름이나 별칭으로 적는다.
-    extraction 예:
-    {"summary": "지안이 사진을 공개한다", "author": "ai", "picked_by": "author",
-     "characters_present": ["도윤", "지안", "박 선장"],
-     "new_entities": [{"type": "Character", "name": "박 선장", "note": "선착장 노인"},
-                      {"type": "Item", "name": "방수 칩", "owner": "도윤"}, {"type": "Location", "name": "선착장"}],
-     "events": [{"key": "a", "summary": "지안이 사진 공개", "type": "폭로", "participants": ["지안"], "causes": []}],
-     "changes": [{"kind": "relation", "subject": "도윤", "object": "지안", "value": "동료", "trigger": "a"},
-                 {"kind": "item_move", "item": "방수 칩", "from": "도윤", "to": "강모"},
-                 {"kind": "move", "subject": "도윤", "to": "선착장"},
-                 {"kind": "status", "subject": "박 선장", "value": "dead"}],
-     "facets": [{"char": "해숙", "text": "불안하면 더 친절해짐", "type": "reveal"},
-                {"char": "도윤", "text": "사람을 먼저 챙김", "type": "change", "trigger": "a"}]}
-    author: ai, human, mixed. picked_by: author, ai. status 값: active(복귀), exited, dead.
-    type이 change인 면에는 trigger(이번 화 사건 key)가 꼭 필요하다.
-    portraits(선택): [{"char": "도윤", "text": "지금까지의 변화를 녹여 쓴 현재 인물 묘사 몇 줄"}].
-    결과에 인물상 정리 권고가 나오면 다음 기록 때 portraits로 다시 써서 넣는다. 옛 면을 지우지 말고 녹여 쓴다."""
+    """Always call after finishing an episode. text is the full episode. Refer to characters, items and places by
+    name or alias. Example extraction:
+    {"summary": "Mira exposes the photo", "author": "ai", "picked_by": "author",
+     "characters_present": ["Dorian", "Mira", "Captain Park"],
+     "new_entities": [{"type": "Character", "name": "Captain Park", "note": "old man at the pier"},
+                      {"type": "Item", "name": "waterproof chip", "owner": "Dorian"}, {"type": "Location", "name": "the pier"}],
+     "events": [{"key": "a", "summary": "Mira exposes the photo", "type": "reveal", "participants": ["Mira"], "causes": []}],
+     "changes": [{"kind": "relation", "subject": "Dorian", "object": "Mira", "value": "ally", "trigger": "a"},
+                 {"kind": "item_move", "item": "waterproof chip", "from": "Dorian", "to": "Kang"},
+                 {"kind": "move", "subject": "Dorian", "to": "the pier"},
+                 {"kind": "status", "subject": "Captain Park", "value": "dead"},
+                 {"kind": "role", "subject": "Captain Park", "value": "support"}],
+     "facets": [{"char": "Hazel", "text": "grows kinder when anxious", "type": "reveal"},
+                {"char": "Dorian", "text": "now puts people first", "type": "change", "trigger": "a"}]}
+    author: ai, human, mixed. picked_by: author, ai. status: active (returns), exited, dead.
+    role: main, support, extra, only when the character's weight in the story clearly changes.
+    A facet of type change needs a trigger (an event key from this episode).
+    portraits (optional): [{"char": "Dorian", "text": "a few lines describing who he is now, folding in past changes"}].
+    When the result asks for a portrait rewrite, send portraits next time. Fold old traits in rather than dropping them."""
     def fn():
         ex = Extraction.model_validate(extraction)
         out = graph.commit_episode(work_id, ep, text, ex)
@@ -135,8 +139,8 @@ def commit_episode(work_id: str, ep: int, text: str, extraction: dict) -> dict:
 
 @mcp.tool()
 def state(work_id: str, kind: Literal["character", "relations", "items"], ep: int, name: str = "") -> dict:
-    """ep화가 끝난 시점의 상태 조회. character(name 필요): 성격과 그 화까지의 성장 기록, 위치, 생사.
-    relations: 인물 사이 관계. items: 소품별 소유자."""
+    """State as of the end of episode ep. character (needs name): personality, growth up to that episode, role,
+    location, alive or not. relations: relationships between characters. items: who holds each item."""
     def fn():
         if kind == "character":
             if not name:

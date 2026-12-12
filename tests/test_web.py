@@ -1,4 +1,4 @@
-"""웹 API → 에이전트 → MCP 서버 → 그래프 전체 흐름. Claude 대신 가짜를 써서 비용 없이 돈다."""
+"""Full flow: web API -> agent -> MCP server -> graph. Uses a fake in place of Claude, so it runs at no cost."""
 import pytest
 from starlette.testclient import TestClient
 
@@ -18,7 +18,7 @@ class FakeLLM:
             XChar(name="윤 상궁", tier="support", by_author=False, core="왕실 비밀을 아는 노인", speech="낮은 하오체", **c)])
 
     async def plan(self, context, n):
-        assert "[진행]" in context
+        assert "[Story]" in context
         return [{"axis_label": "관계", "title": f"선택 {i}", "summary": "도윤이 박 선장을 만난다.", "new_elements": ["박 선장"]} for i in range(n)]
 
     async def write(self, context, direction, on_text=None):
@@ -75,7 +75,7 @@ def test_full_flow(db, client):
         assert any("박 선장" in p["label"] for p in out["pending"])
 
         g = client.get(f"/api/works/{w}/graph?ep=1").json()
-        assert {n["name"]: n["tier_label"] for n in g["nodes"]}["박 선장"] == "단역"
+        assert {n["name"]: n["tier_label"] for n in g["nodes"]}["박 선장"] == "Minor"
         assert [e["label"] for e in g["edges"]] == ["경계"]
 
         key = next(p["key"] for p in out["pending"] if "박 선장" in p["label"])
@@ -119,9 +119,9 @@ def test_setup_from_natural_language(db, client):
     w = out["work_id"]
     try:
         clean(out["summary"])
-        assert [p["label"] for p in out["pending"]] == ["AI가 추가한 인물: 윤 상궁 (조연) - 왕실 비밀을 아는 노인"]
+        assert [p["label"] for p in out["pending"]] == ["Added by AI: 윤 상궁 (Supporting) - 왕실 비밀을 아는 노인"]
         names = {n["name"]: n["tier_label"] for n in client.get(f"/api/works/{w}/graph?ep=0").json()["nodes"]}
-        assert names == {"한서윤": "주연", "강도겸": "주연", "윤 상궁": "조연"}
+        assert names == {"한서윤": "Lead", "강도겸": "Lead", "윤 상궁": "Supporting"}
         assert db.get_character(w, "한서윤")["personality"]["speech"] == "차분한 존댓말"
         assert client.post("/api/works/setup", json={"text": " "}).status_code == 400
     finally:

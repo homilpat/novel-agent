@@ -1,5 +1,5 @@
-"""공동작가 에이전트의 웹 API. 화면(Figma Make)은 이 API만 부른다.
-쓰기와 집필은 에이전트(MCP 도구)로, 화면용 읽기는 그래프 엔진에서 바로 한다. 응답의 문장은 모두 presenter가 만든다."""
+"""Web API for the co-writer agent. The screen (designed in Figma Make) only calls this API.
+Writing and recording go through the agent (MCP tools); screen reads go to the graph engine directly. All sentences come from presenter."""
 import asyncio
 import datetime
 import json
@@ -23,7 +23,7 @@ from . import graph, presenter
 from .agent import AgentError, open_agent
 from .graph import Rejected
 
-DAILY_LIMIT = int(os.environ.get("NOVEL_DAILY_LIMIT", "30"))  # shortcut: 메모리 카운터라 재시작하면 초기화, 공개 전 실측 비용으로 조정
+DAILY_LIMIT = int(os.environ.get("NOVEL_DAILY_LIMIT", "30"))  # shortcut: in-memory counter, resets on restart; tune after measuring real cost
 _used = {"day": None, "n": 0}
 
 
@@ -32,12 +32,12 @@ def _spend():
     if _used["day"] != today:
         _used.update(day=today, n=0)
     if _used["n"] >= DAILY_LIMIT:
-        raise AgentError("오늘 시연용 생성 횟수를 다 썼어요. 내일 다시 시도해 주세요.")
+        raise AgentError("Today's demo generation limit has been reached. Please try again tomorrow.")
     _used["n"] += 1
 
 
 def _error(e: Exception) -> tuple[int, str]:
-    """예외 → (상태 코드, 작가에게 보여 줄 문장)."""
+    """Exception → (status code, sentence for the author)."""
     if isinstance(e, AgentError):
         return 400, str(e)
     if isinstance(e, Rejected):
@@ -46,7 +46,7 @@ def _error(e: Exception) -> tuple[int, str]:
     if isinstance(e, (ServiceUnavailable, AuthError)):
         return 503, presenter.DB_DOWN
     if isinstance(e, anthropic.APIError):
-        return 502, "글쓰기 AI에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요."
+        return 502, "Could not reach the writing AI. Please try again in a moment."
     return 500, presenter.UNKNOWN_ERROR
 
 
@@ -66,7 +66,7 @@ def _sse(ev: dict) -> str:
 
 
 def stream_events(work):
-    """work(emit)을 돌리며 진행 상황을 server-sent events로 흘려보낸다. 마지막은 done 또는 error."""
+    """Runs work(emit) and streams its progress as server-sent events. The last event is done or error."""
     async def gen():
         q: asyncio.Queue = asyncio.Queue()
 
@@ -82,7 +82,7 @@ def stream_events(work):
                 try:
                     ev = await asyncio.wait_for(q.get(), timeout=15)
                 except asyncio.TimeoutError:
-                    yield ": keep-alive\n\n"  # 기록 단계처럼 조용한 동안 연결이 끊기지 않게
+                    yield ": keep-alive\n\n"  # keeps the connection open through quiet stretches such as recording
                     continue
                 yield _sse(ev)
                 if ev["type"] in ("done", "error"):
@@ -136,7 +136,7 @@ def create_app(llm=None) -> Starlette:
         return await agent(r).write_episode(r.path_params["w"], int(b["ep"]), b.get("option_index"), b.get("custom"))
 
     async def write_episode_stream(r):
-        """같은 일을 하되 본문이 써지는 대로 흘려보낸다. 화면은 이쪽을 쓴다."""
+        """Same work, but streams the text as it is written. The screen uses this one."""
         try:
             b = await r.json()
             _spend()
@@ -183,7 +183,7 @@ def create_app(llm=None) -> Starlette:
         Route("/api/works/{w}/pending/{key}", api(review), methods=["POST"]),
     ]
     dist = Path(__file__).resolve().parent.parent / "design" / "dist"
-    if dist.is_dir():  # 빌드한 화면을 같은 주소에서 내보낸다
+    if dist.is_dir():  # serve the built screen from the same address
         routes.append(Mount("/", StaticFiles(directory=dist, html=True)))
     origins = os.environ.get("NOVEL_CORS", "*").split(",")
     return Starlette(routes=routes, lifespan=lifespan,

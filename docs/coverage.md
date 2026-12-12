@@ -1,129 +1,129 @@
-# 문제 21개와 해결 방식
+# The 21 Problems and How We Solve Them
 
-AI로 웹소설을 연재할 때 생기는 문제 21개(A 기억과 연속성, B 캐릭터, C 장르 문법, D 작업 방식)를 모두 다룬다.
-서버는 이야기의 좋고 나쁨을 판정하지 않는다. 그래서 문제마다 서버가 하는 일을 아래 세 가지 중 하나로 정한다.
+This covers all 21 problems that come up when serializing web fiction with AI (A memory and continuity, B characters, C genre conventions, D workflow).
+The server does not judge whether a story is good or bad. So for each problem we assign the server one of the three roles below.
 
-| 방식 | 뜻 |
+| Approach | Meaning |
 |---|---|
-| 막음 | 기록이 서로 모순되면 저장하지 않음 |
-| 알림 | 의심되는 곳을 찾아 목록으로 돌려줌. 고칠지는 AI와 작가가 정함 |
-| 재료 | 글을 쓰는 AI에게 필요한 기준과 사실을 맥락으로 넣어 줌 |
+| Block | If records contradict each other, do not save |
+| Alert | Find suspicious spots and return them as a list. The AI and the author decide whether to fix them |
+| Material | Put the standards and facts the writing AI needs into the context |
 
-문체, 훅, 뻔한 전개처럼 글의 질에 달린 문제(9, 13, 14, 17, 21)는 서버가 "해결"한다고 하지 않고 "줄인다"고 쓴다. 최종 품질은 글을 쓰는 모델에 달려 있다.
+For problems that depend on writing quality, such as style, hooks, and clichéd plots (9, 13, 14, 17, 21), we write "reduce" rather than "solve". Final quality depends on the model that writes the text.
 
-## A. 기억과 연속성
+## A. Memory and continuity
 
-| # | 문제 | 방식 | 어떻게 | 도구 | 단계 |
+| # | Problem | Approach | How | Tool | Phase |
 |---|---|---|---|---|---|
-| 1 | 설정이 무너짐 | 재료, 막음 | 인물 설정을 맥락에 넣음. 잠긴 설정은 바꿀 수 없음(18번) | character, context_for | 1 |
-| 2 | 관계가 원래대로 돌아감 | 재료 | 화별 관계 기록. 맥락에 현재 관계와 바뀐 화를 넣음 | commit_episode, state | 1 |
-| 3 | 소품과 장소가 어긋남 | 막음, 재료 | 소유자가 아닌 인물에게서 소품을 옮기면 거부. 인물의 현재 위치를 기록하고 맥락에 넣음 | commit_episode, state | 1 |
-| 4 | 인물이 모르는 걸 앎 | 재료 | 누가 어떤 사실을 아는지 기록. 맥락에 **"이 인물이 아직 모르는 것"**을 넣음 | commit_episode, context_for | 3 |
-| 5 | 퇴장한 인물이 다시 나옴 | 알림 | 퇴장, 사망 기록. 복귀 기록 없이 등장하거나 본문에 이름이 나오면 알림 | commit_episode, check_draft | 1 |
-| 6 | 떡밥을 잊음 | 재료, 알림 | 복선 심기와 회수 기록. 다음 화 계획 때 오래된 미회수 복선을 알림 | world, plan_next | 3 |
-| 7 | 긴 연재에서 비용 증가와 요약 변형 | 재료 | 화 수와 상관없이 일정한 크기의 맥락. 요약을 거듭하지 않고 그래프에서 매번 새로 조립 | context_for | 1 |
+| 1 | Settings collapse | Material, Block | Put character settings into the context. Locked settings cannot be changed (problem 18) | character, context_for | 1 |
+| 2 | Relationships revert | Material | Record relationships per episode. Put the current relationships and the episode they changed in into the context | commit_episode, state | 1 |
+| 3 | Items and locations drift | Block, Material | Reject moving an item from a character who does not own it. Record each character's current location and put it into the context | commit_episode, state | 1 |
+| 4 | A character knows what they should not | Material | Record who knows which facts. Put **"what this character does not know yet"** into the context | commit_episode, context_for | 3 |
+| 5 | A departed character reappears | Alert | Record exits and deaths. Alert when a character appears without a return record, or when their name shows up in the text | commit_episode, check_draft | 1 |
+| 6 | Foreshadowing is forgotten | Material, Alert | Record planting and paying off foreshadowing. When planning the next episode, alert about old unresolved foreshadowing | world, plan_next | 3 |
+| 7 | Cost growth and summary distortion in a long serial | Material | A constant-size context regardless of episode count. No repeated summarizing; it is assembled fresh from the graph every time | context_for | 1 |
 
-## B. 캐릭터
+## B. Characters
 
-| # | 문제 | 방식 | 어떻게 | 도구 | 단계 |
+| # | Problem | Approach | How | Tool | Phase |
 |---|---|---|---|---|---|
-| 8 | 말투가 똑같아짐, 존댓말이 뒤섞임 | 재료, 알림 | 인물 사이의 **존대 여부와 호칭**을 관계마다 기록하고 맥락에 넣음. 관계 변화 없이 존대가 바뀌면 알림 | commit_episode, context_for | 2 |
-| 9 | 성격이 무난해짐 | 재료 | 인물에 **"하지 않는 행동"** 항목 추가. 맥락과 퇴고 점검표에 넣음 | character, review 프롬프트 | 2 |
-| 10 | 성장 서사가 엇나감 | 재료, 막음 | 드러난 면과 달라진 면을 따로 기록. 달라진 면은 계기 사건이 없으면 거부 | commit_episode, state | 1 |
-| 11 | 단역이 일회용이 됨 | 재료 | 단역 자동 등록, 다시 나오면 조연으로 승격, 첫인상을 맥락에 넣음 | commit_episode | 1 |
+| 8 | Voices converge, honorific levels get mixed | Material, Alert | Record **speech level and forms of address** for each relationship and put them into the context. Alert when the speech level changes without a relationship change | commit_episode, context_for | 2 |
+| 9 | Personality turns bland | Material | Add a **"never does"** field to characters. Put it into the context and the revision checklist | character, review prompt | 2 |
+| 10 | The growth story goes off track | Material, Block | Record revealed traits and changed traits separately. A changed trait is rejected if it has no triggering event | commit_episode, state | 1 |
+| 11 | Minor characters are disposable | Material | Register minor characters automatically, promote them to supporting when they reappear, and put their first impression into the context | commit_episode | 1 |
 
-## C. 장르 문법
+## C. Genre conventions
 
-| # | 문제 | 방식 | 어떻게 | 도구 | 단계 |
+| # | Problem | Approach | How | Tool | Phase |
 |---|---|---|---|---|---|
-| 12 | 사이다와 고구마의 리듬이 깨짐 | 알림 | 화마다 해소 여부와 긴장도를 기록. 사이다 간격과 고구마 연속 화 수 계산 | report(metrics), plan_next | 3 |
-| 13 | 화 끝의 훅이 약함 | 알림 | 화마다 마지막 장면의 훅을 기록. 훅이 없거나 마지막 문단이 정리하는 말투로 끝나면 알림 | check_draft, report(metrics) | 2 |
-| 14 | 문체가 웹소설과 다름 | 알림, 재료 | 긴 문장, 긴 문단, 감정 직접 서술, 번역투 표현 검사. 장르별 문체 메모를 맥락에 넣음 | check_draft, work | 2 |
-| 15 | 분량이 맞지 않음 | 알림 | 글자 수 검사, 같은 문장이나 어구 반복 검사 | check_draft | 2 |
-| 16 | 상태창 수치가 틀림 | 재료, 알림 | 상태창 값을 화별로 기록. 본문의 "레벨: 13" 같은 표기가 기록과 다르면 알림 | commit_episode, check_draft | 3 |
-| 17 | 전개가 뻔함 | 재료 | 다음 화 계획 때 최근 화의 사건 유형을 보여 주고 반복되는 유형을 표시. 분기점에서 다섯 방향의 선택지 근거 제공 | plan_next | 3 |
+| 12 | The rhythm of payoff and frustration breaks | Alert | Record resolution and tension for each episode. Compute the gap between payoffs and the number of consecutive frustration episodes | report(metrics), plan_next | 3 |
+| 13 | The hook at the end of an episode is weak | Alert | Record the hook of each episode's last scene. Alert when there is no hook or the last paragraph ends in a wrapping-up tone | check_draft, report(metrics) | 2 |
+| 14 | The style differs from web fiction | Alert, Material | Check for long sentences, long paragraphs, direct statements of emotion, and translationese. Put genre-specific style notes into the context | check_draft, work | 2 |
+| 15 | The length is off | Alert | Length check, and a check for repeated sentences or phrases | check_draft | 2 |
+| 16 | Status-window numbers are wrong | Material, Alert | Record status-window values per episode. Alert when a notation in the text such as "Level: 13" differs from the record | commit_episode, check_draft | 3 |
+| 17 | The plot is predictable | Material | When planning the next episode, show recent episodes' event types and mark repeating types. At branch points, provide the rationale for five directions of options | plan_next | 3 |
 
-## D. 작업 방식과 권리
+## D. Workflow and rights
 
-| # | 문제 | 방식 | 어떻게 | 도구 | 단계 |
+| # | Problem | Approach | How | Tool | Phase |
 |---|---|---|---|---|---|
-| 18 | 작가가 통제권을 잃음 | 막음 | 작가가 인물이나 설정 항목을 잠금. 잠긴 항목을 바꾸는 기록은 저장하지 않고 "작가 확인 필요"로 돌려줌 | character, world, commit_episode | 4 |
-| 19 | 수정이 어디까지 퍼질지 모름 | 알림 | 화를 고치면 기록을 처음부터 다시 적용해 상태를 재구성하고, 영향을 받는 뒤쪽 화 목록을 돌려줌 | revise_episode | 4 |
-| 20 | AI 사용 사실을 증명하기 어려움 | 재료 | 본문 작성자, 설정 출처(작가/AI), 선택지를 고른 사람을 기록하고 보고서로 출력 | report(ai_usage) | 4 |
-| 21 | 독자의 반감 ("AI 티") | 알림 | AI가 자주 쓰는 표현 검사. AI 사용 내역을 투명하게 공개할 수 있게 함(20번) | check_draft | 2 |
+| 18 | The author loses control | Block | The author locks characters or setting items. A record that changes a locked item is not saved and is returned as "author confirmation needed" | character, world, commit_episode | 4 |
+| 19 | Unclear how far an edit spreads | Alert | When an episode is edited, reapply the records from the start to rebuild the state, and return the list of later episodes that are affected | revise_episode | 4 |
+| 20 | Hard to prove AI use | Material | Record the author of the text, the source of each setting (author/AI), and who picked the options, and output them as a report | report(ai_usage) | 4 |
+| 21 | Reader backlash ("AI feel") | Alert | Check for expressions AI commonly uses. Make it possible to disclose AI use transparently (problem 20) | check_draft | 2 |
 
-## 도구 (10개)
+## Tools (10)
 
-| 도구 | 하는 일 | 관련 문제 |
+| Tool | What it does | Related problems |
 |---|---|---|
-| `work` | 작품 생성(장르 프리셋: 문체 메모, 목표 분량, 사이다 권장 간격), 조회 | 14, 15 |
-| `character` | 인물 등록, 수정, 조회, 잠금 | 1, 9, 11, 18 |
-| `world` | 소품, 장소, 사실, 복선, 상태창 등록, 조회, 잠금 | 3, 4, 6, 16, 18 |
-| `plan_next` | 진행 상황, 분기점 여부, 미회수 복선, 사이다 간격, 반복되는 사건 유형 | 6, 12, 17 |
-| `context_for` | 집필용 맥락 (관계, 존대, 위치, 아는 것과 모르는 것, 상태창, 하지 않는 행동, 문체 메모) | 1~4, 7~9, 14, 16 |
-| `check_draft` | 저장 전 원고 검사 (분량, 문체, AI 티, 훅, 퇴장 인물, 상태창 수치, 반복) | 5, 13~16, 21 |
-| `commit_episode` | 화 기록 (잠금 검사, 무결성 검사, 승격, 누락 알림) | 1~6, 8, 10~12, 16, 18 |
-| `revise_episode` | 화 수정, 상태 재구성, 영향 목록 | 19 |
-| `state` | 시점별 조회: 인물, 관계, 소품, 위치, 아는 것, 복선, 상태창 | 2, 3, 4, 10 |
-| `report` | 화 요약, 웹소설 지표, AI 사용 내역 | 12, 13, 20 |
+| `work` | Create a work (genre preset: style notes, target length, recommended payoff interval), look it up | 14, 15 |
+| `character` | Register, edit, look up, and lock characters | 1, 9, 11, 18 |
+| `world` | Register, look up, and lock items, locations, facts, foreshadowing, and the status window | 3, 4, 6, 16, 18 |
+| `plan_next` | Progress, whether this is a branch point, unresolved foreshadowing, payoff interval, repeating event types | 6, 12, 17 |
+| `context_for` | Writing context (relationships, speech level, location, what is known and unknown, status window, never-does, style notes) | 1-4, 7-9, 14, 16 |
+| `check_draft` | Check a draft before saving (length, style, AI feel, hook, departed characters, status-window numbers, repetition) | 5, 13-16, 21 |
+| `commit_episode` | Record an episode (lock check, integrity check, promotion, omission warning) | 1-6, 8, 10-12, 16, 18 |
+| `revise_episode` | Edit an episode, rebuild state, list the impact | 19 |
+| `state` | Point-in-time lookup: characters, relationships, items, locations, knowledge, foreshadowing, status window | 2, 3, 4, 10 |
+| `report` | Episode summaries, web-fiction metrics, AI usage record | 12, 13, 20 |
 
-MCP 프롬프트
-- `/next`: plan_next → 선택지 → context_for → 집필 → check_draft → 퇴고 → commit_episode
-- `/review`: 인물의 핵심 성격, 하지 않는 행동, 말투, 존대 관계를 점검표로 만들어 AI가 스스로 퇴고 (8, 9)
+MCP prompts
+- `/next`: plan_next -> options -> context_for -> writing -> check_draft -> revision -> commit_episode
+- `/review`: turns each character's core personality, never-does, speech, and honorific relationships into a checklist so the AI revises its own draft (8, 9)
 
-## 만드는 순서 (한국 시간 12월 13일)
+## Build order (Korea time, December 13)
 
-뒤 단계가 밀려도 앞 단계까지는 데모할 수 있게 쌓는다.
+Stack the phases so that we can demo up to the earlier phases even if the later ones slip.
 
-| 단계 | 시간 | 만드는 것 | 해결 문제 |
+| Phase | Time | What we build | Problems solved |
 |---|---|---|---|
-| 1 | ~10:30 | work, character, commit_episode(관계, 소품, 위치, 퇴장, 성장, 새 인물), state, context_for, 도구 호출 기록 | 1, 2, 3, 5, 7, 10, 11 |
-| 2 | ~14:30 | check_draft, 존대와 호칭, 하지 않는 행동, /review | 8, 9, 13, 14, 15, 21 |
-| 3 | ~18:30 | world, 아는 것과 숨기는 것과 믿는 것, 복선, 상태창, 아크와 구간, 소품 누락 알림, 화 태그와 지표, plan_next | 4, 6, 12, 16, 17 |
-| 4 | ~21:00 | 잠금, 자율 수준과 작가 확인, 공개 화 표시, 화 수정과 재구성, AI 사용 보고 | 18, 19, 20 |
-| 병행 | 1단계 끝난 뒤 | 별도 에이전트가 추출 평가셋(합성 화 5개, 정답 라벨) 작성. 4단계 뒤 정확도 측정 | |
-| 마무리 | 21:00~00:00 | 데모 영상, README, 제출 | |
+| 1 | ~10:30 | work, character, commit_episode (relationships, items, location, exit, growth, new characters), state, context_for, tool call log | 1, 2, 3, 5, 7, 10, 11 |
+| 2 | ~14:30 | check_draft, honorifics and forms of address, never-does, /review | 8, 9, 13, 14, 15, 21 |
+| 3 | ~18:30 | world, knows/hides/believes, foreshadowing, status window, arcs and stages, item omission warning, episode tags and metrics, plan_next | 4, 6, 12, 16, 17 |
+| 4 | ~21:00 | Locks, autonomy level and author confirmation, published-episode marking, episode edit and rebuild, AI usage report | 18, 19, 20 |
+| Parallel | After phase 1 ends | A separate agent writes the extraction evaluation set (5 synthetic episodes, ground-truth labels). Measure accuracy after phase 4 | |
+| Wrap-up | 21:00-00:00 | Demo video, README, submission | |
 
-- **그래프는 화마다 반드시 자란다.** 추출 JSON은 본문을 방금 쓴 호스트 AI가 만들어 `commit_episode`로 넘긴다(서버는 LLM을 부르지 않음). 기록을 빠뜨리지 않도록 `plan_next`와 `context_for`는 직전 화가 기록되지 않았으면 맥락 대신 "먼저 N화를 기록해 주세요"를 돌려준다(1단계).
-- 화 수정(19번)을 위해 처음부터 **"모든 상태는 기록(Change)을 화 순서대로 다시 적용해서 만든다"**는 구조로 짠다. 그러면 commit과 revise가 같은 적용 함수를 쓴다.
-- 21:00에 4단계가 안 끝났으면 거기서 멈추고 데모를 찍는다. 제출 마감은 14일 01:00이므로 00:00 제출로 1시간 여유. 빠진 문제는 README에 "다음 단계"로 적는다.
+- **The graph must grow with every episode.** The host AI that just wrote the text builds the extraction JSON and passes it to `commit_episode` (the server does not call an LLM). To prevent skipped records, `plan_next` and `context_for` return "Please record episode N first" instead of the context when the previous episode is not recorded (phase 1).
+- To support episode edits (problem 19), we build on the principle from the start that **"all state is built by reapplying records (Change) in episode order."** Then commit and revise use the same apply function.
+- If phase 4 is not finished by 21:00, stop there and shoot the demo. The submission deadline is 01:00 on the 14th, so submitting at 00:00 leaves 1 hour of slack. Problems left out are listed in the README as "next steps".
 
-## 초기 기획 명세와 비교
+## Comparison with the initial planning spec
 
-### 명세에 있고 이번 계획에도 있는 것
-집필 루프(계획 → 맥락 → 집필 → 기록 → 결과 요약), 분기점 다섯 방향 선택지, 인물 구조(별칭, 등급, 성격, 과거, 아크, 잠금, 출처), 드러난 면과 달라진 면, 단역 자동 등록과 조연 승격, 소품, 장소, 사실, 복선, 상태창, 기록 재적용과 멱등성, 무결성 검사, 기록 누락 알림, 일정한 크기의 맥락, 사이다와 고구마 지표, 첫 3화 훅, 유료 전환 화의 마지막 장면, AI 사용 보고, `/new_novel`과 `/next` 프롬프트
+### In the spec and also in this plan
+The writing loop (plan -> context -> write -> record -> result summary), five-direction options at branch points, character structure (aliases, tier, personality, backstory, arc, lock, source), revealed and changed traits, automatic minor-character registration and promotion to supporting, items, locations, facts, foreshadowing, status window, record reapplication and idempotency, integrity checks, record omission warnings, constant-size context, payoff and frustration metrics, hooks in the first 3 episodes, the last scene of the paywall-conversion episode, AI usage report, `/new_novel` and `/next` prompts
 
-### 이번 계획에서 새로 생긴 것
-원고 검사(`check_draft`), 퇴고 점검표(`/review`), 존대와 호칭 기록, 하지 않는 행동, 인물 위치 이동, 반복되는 사건 유형 표시
+### New in this plan
+Draft checking (`check_draft`), revision checklist (`/review`), recording of honorifics and forms of address, never-does, character location movement, marking of repeating event types
 
-### 미뤘다가 다시 넣은 것
+### Deferred, then added back
 
-| 항목 | 명세 위치 | 다시 넣은 이유 | 줄인 형태 | 단계 |
+| Item | Spec section | Why it was added back | Reduced form | Phase |
 |---|---|---|---|---|
-| 아크, 기승전결 구간 (Arc, Stage) | 6.2, 8 | 웹소설 구조의 뼈대. 분기점 판단과 맥락의 "현재 아크"가 여기에 달림 | 부(Part)는 빼고 아크와 구간만. 각각 시작 화, 끝 화, 목표, 요약 | 3 |
-| 숨기는 것, 믿는 것 (HIDES, BELIEVES) | 6.3 | 회귀물, 빙의물의 핵심(정체를 숨김, 잘못 믿음). 4번 문제와 한 묶음 | 아는 것과 같은 엣지에 종류만 다르게 | 3 |
-| 본문 소품 이름 누락 알림 | 7.4 | 3번 문제(소품 모순)의 빈틈 | 인물 누락 알림과 같은 방식 | 3 |
-| 공개 화 표시와 모순 차단 (`publish`) | 7.3 | 이미 공개한 화는 못 고친다는 웹소설 현실. 화 수정(19번)의 기준 | 공개 화는 수정 불가, 공개 화에서 퇴장한 인물이 복귀 기록 없이 나오면 저장 거부 | 4 |
-| AI 자율 수준과 작가 확인 (`confirm_fields`) | 3.3, 4.1 | 작가 통제(18번)의 핵심. Human+Tech 특별 트랙의 "사람의 감독"에 그대로 대응 | 3단계 자율 수준, 확인 대기 목록, 승인과 거절 | 4 |
-| 도구 호출 기록 (ToolCall) | 11 | AI 사용 보고(20번)의 근거 자료 | 모든 도구 호출을 시각, 도구, 요약으로 남김 | 4 |
-| 추출 평가셋 | 12 | 심사 질문 "그래프가 맞는지 어떻게 아느냐"의 근거 | 합성 화 5개와 정답 라벨. 코딩과 동시에 별도 에이전트가 만듦 | 병행 |
+| Arcs and four-part stages (Arc, Stage) | 6.2, 8 | The skeleton of web-fiction structure. Branch-point judgment and the "current arc" in the context depend on it | Only arcs and stages, no Part. Each has a start episode, end episode, goal, and summary | 3 |
+| Hides and believes (HIDES, BELIEVES) | 6.3 | The core of regression and possession stories (hiding an identity, believing something false). Bundled with problem 4 | Same edge as knows, only a different kind | 3 |
+| Item-name omission warning in the text | 7.4 | A gap in problem 3 (item contradictions) | Same method as the character omission warning | 3 |
+| Published-episode marking and contradiction blocking (`publish`) | 7.3 | The web-fiction reality that a published episode cannot be changed. The basis for episode edits (problem 19) | A published episode cannot be edited; if a character who exited in a published episode appears without a return record, saving is rejected | 4 |
+| AI autonomy level and author confirmation (`confirm_fields`) | 3.3, 4.1 | The core of author control (problem 18). Maps directly onto the "human oversight" of the Human+Tech special track | 3 autonomy levels, a pending-confirmation list, approve and reject | 4 |
+| Tool call log (ToolCall) | 11 | Evidence for the AI usage report (problem 20) | Every tool call is logged with time, tool, and summary | 4 |
+| Extraction evaluation set | 12 | The basis for the judges' question "how do you know the graph is right?" | 5 synthetic episodes with ground-truth labels. A separate agent builds it in parallel with coding | Parallel |
 
-### 뒤로 미룬 것 (해커톤 이후)
+### Postponed (after the hackathon)
 
-| 명세 항목 | 명세 위치 | 미룬 이유 |
+| Spec item | Spec section | Why it was postponed |
 |---|---|---|
-| 진행 모드 (꼼꼼, 기본, 몰입) | 3.2 | 호스트 프롬프트로 대신할 수 있음 |
-| 부 (Part), `/arc_close`, `report(arc)` | 6.2, 10 | 아크와 구간만으로 구조 표현은 충분 |
-| 장면 단위 기록 (Scene) | 6.2 | 화 단위로 기록. 장면별 작성자는 화별 작성자로 대신함 |
-| 선택지 기록 도구 (`choose`), Choice 노드 | 6.2, 10 | 선택지를 고른 사람은 commit에 함께 기록 |
-| 세계관 요소, 세계관 규칙, 주제 (Setting, Rule, Theme) | 5.1 | 21개 문제에 직접 걸리지 않음 |
-| 과거 사건 노드 (SHAPED_BY) | 6.3 | 과거는 인물 속성으로 저장 |
-| 사건의 장소, 사용 소품 연결 (AT, USES) | 6.3 | 위치 이동과 소품 이동 기록으로 대신함 |
-| 매력 포인트 노출 지표 | 9 | 21개 문제에 직접 걸리지 않음 |
-| 장르 프리셋 5종, 비트 템플릿 | 5.2 | 회귀/빙의 1종만 |
-| 사전 정의 질의 (`query`) | 10 | 시점 조회(`state`)로 대신함 |
-| MCP 리소스 (`novel://...`) | 10 | 도구로 충분 |
-| 본문 전문 검색 인덱스 | 6.4 | 검색 기능이 없음 |
-| 추출 평가셋 10개 규모 | 12 | 5개로 줄여서 먼저 만듦 |
-| 조연 → 주연 승격 시 묻기 | 4.3 | 자율 수준은 새 인물과 설정 확인에만 먼저 적용 |
-| 웹 UI, 임베딩 검색, 작가 문체 샘플, 독립 추출 비교 | 13 | 원래도 이후 단계 |
+| Progress modes (thorough, default, immersive) | 3.2 | A host prompt can stand in for it |
+| Part, `/arc_close`, `report(arc)` | 6.2, 10 | Arcs and stages alone are enough to express structure |
+| Scene-level records (Scene) | 6.2 | We record per episode. The per-scene author is replaced by the per-episode author |
+| Choice-recording tool (`choose`), Choice node | 6.2, 10 | Who picked the option is recorded together in commit |
+| World elements, world rules, themes (Setting, Rule, Theme) | 5.1 | Not directly tied to the 21 problems |
+| Past-event node (SHAPED_BY) | 6.3 | The past is stored as a character property |
+| Event location and item-used links (AT, USES) | 6.3 | Replaced by location-move and item-move records |
+| Charm-point exposure metric | 9 | Not directly tied to the 21 problems |
+| 5 genre presets, beat templates | 5.2 | Only 1: regression/possession |
+| Predefined queries (`query`) | 10 | Replaced by point-in-time lookup (`state`) |
+| MCP resources (`novel://...`) | 10 | Tools are enough |
+| Full-text search index of the text | 6.4 | No search feature |
+| Extraction evaluation set of 10 | 12 | Reduced to 5 and built first |
+| Asking when promoting supporting -> lead | 4.3 | The autonomy level applies first only to new characters and setting confirmation |
+| Web UI, embedding search, author style samples, independent extraction comparison | 13 | Later phases from the start |

@@ -1,14 +1,14 @@
-"""저장소 파일에 개인 컴퓨터의 절대 경로나 사용자 이름이 없는지 검사한다."""
+"""Checks that repository files contain no absolute paths from a personal computer or user names."""
 import getpass
 import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP_DIRS = {".venv", ".git", "__pycache__", ".pytest_cache", "node_modules", "dist", ".figma"}  # 커밋하지 않는 폴더
+SKIP_DIRS = {".venv", ".git", "__pycache__", ".pytest_cache", "node_modules", "dist", ".figma"}  # folders that are not committed
 TEXT = {".py", ".md", ".toml", ".txt", ".json", ".yml", ".yaml", ".cypher", ".bat", ".ps1", ".sh"}
 PATTERNS = [
-    re.compile(r"\b[A-Za-z]:[\\/]"),           # 드라이브 문자 경로
-    re.compile(r"[\\/](Users|home)[\\/]\w+"),   # 홈 폴더 경로
+    re.compile(r"\b[A-Za-z]:[\\/]"),           # drive-letter path
+    re.compile(r"[\\/](Users|home)[\\/]\w+"),   # home-folder path
 ]
 
 
