@@ -12,7 +12,23 @@ flowchart LR
   N -.->|시각화| B[Neo4j Browser]
 ```
 
-- 서버는 글을 쓰거나 판단하지 않는다. 집필과 추출은 호스트 LLM이 하고, 서버는 저장, 검증, 조회만 한다.
+### 1-1. 공동작가 에이전트 (같은 엔진 위)
+
+```mermaid
+flowchart LR
+  A[작가] <-->|웹 화면 Figma Make| W[web.py 웹 API]
+  W --> G[agent.py 공동작가 에이전트]
+  G <-->|계획, 집필, 추출| C[Claude API]
+  G <-->|MCP 도구 호출 stdio| S[Novel MCP 서버]
+  W -->|화면용 읽기, 승인 기록| E[graph.py 엔진]
+  S --> E --> N[(Neo4j)]
+```
+
+- MCP 서버는 도구 묶음, 에이전트는 그 도구를 쓰는 작가 비서다. 에이전트도 기록과 조회는 MCP 도구로만 한다.
+- 한 화의 순서(맥락 → 선택지 → 작가 선택 → 집필 → 추출 → 기록)는 코드가 지키고, 계획, 집필, 추출만 Claude가 한다.
+- 추출은 구조화 출력으로 스키마를 강제한다. 결과 중 AI가 만든 인물, 인물상은 작가 승인 목록으로 보낸다.
+
+- 서버는 글을 쓰거나 판단하지 않는다. 집필과 추출은 호스트 LLM(또는 공동작가 에이전트)이 하고, 서버는 저장, 검증, 조회만 한다.
 - 실행 위치: 코드는 공유 폴더에 있고, 실행(python, 테스트, Neo4j)은 모두 공유 폴더를 가진 서버 PC에서 한다. 작업 PC는 SSH로 명령만 보낸다.
 - Neo4j: Docker 없이 Neo4j 5.26 Community + Java 21을 서버 PC 사용자 폴더에 설치. 접속은 서버 PC 안에서만(localhost:7687)
 - MCP 연결
@@ -29,12 +45,15 @@ novel_mcp/
   graph.py        Neo4j 쓰기와 읽기 (Cypher 전부 여기)
   presenter.py    사람에게 보여 줄 요약 문장 생성 (내부 ID, 코드값 노출 금지)
                   (제약 조건, 인덱스는 graph.init_schema에 있음)
+  agent.py        공동작가 에이전트: Claude API로 계획, 집필, 추출. 기록은 MCP 도구로
+  web.py          화면용 웹 API (Starlette). 실행: uv run novel-agent
 scripts/
   smoke.py        MCP 프로토콜로 서버를 띄워 1~3화를 기록해 보는 시연 스크립트
 tests/
   test_commit.py         commit 처리, 승격, 누락 알림 (Neo4j 필요, 없으면 건너뜀)
   test_presenter.py      요약 문장에 ID, 대문자 코드, {}[] 가 섞이지 않았는지
   test_no_abs_paths.py   저장소 파일에 절대 경로, 사용자 이름이 없는지
+  test_web.py            웹 API → 에이전트 → MCP → 그래프 전체 흐름 (가짜 Claude, 비용 없음)
 pyproject.toml
 README.md
 ```

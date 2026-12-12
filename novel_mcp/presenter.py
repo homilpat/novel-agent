@@ -25,6 +25,8 @@ REJECTED = {
     "bad_action": "할 수 없는 요청이에요.",
     "need_name": "인물 이름을 알려 주세요.",
     "need_title": "작품 제목을 알려 주세요.",
+    "no_episode": "{ep}화는 아직 기록되지 않았어요.",
+    "no_pending": "승인할 항목을 찾지 못했어요.",
 }
 DB_DOWN = "기록 저장소에 연결하지 못했어요. 잠시 후 다시 시도해 주세요."
 UNKNOWN_ERROR = "처리 중 문제가 생겨 이번 요청은 저장하지 않았어요."
@@ -109,6 +111,31 @@ def items(rows: list[dict], ep: int) -> str:
     )
 
 
+def commit_checks(out: dict) -> list[str]:
+    """작가가 확인해야 할 문장들 (누락 의심, 퇴장 인물 재등장, 저장하지 못한 것)."""
+    checks = [f"본문에 \"{m['seen_as']}\"이(가) 나오는데 이번 화 등장인물에 없어요." for m in out.get("missing", [])]
+    checks += [f"{g['name']}은(는) 이미 {STATE[g['state']]} 상태인데 이번 화에 나와요. 회상이 아니라면 복귀 기록이 필요해요." for g in out.get("gone_appears", [])]
+    checks += [f"{REASON[r['reason']].format(name=r['name'])} {r['what']} 1건을 빼고 기록했어요." for r in out.get("rejected", [])]
+    return checks
+
+
+def commit_pending(out: dict) -> list[dict]:
+    """작가 승인을 기다리는 AI 생성물. key는 승인 요청에만 쓰고 화면에 표시하지 않는다."""
+    items = [{"key": c["id"], "label": f"새 인물: {c['name']} (단역)" + (f" - {c['note']}" if c.get("note") else "")}
+             for c in out.get("new_characters", [])]
+    items += [{"key": p["id"], "label": f"{p['who']}의 인물상 정리"} for p in out.get("portraits", [])]
+    return items
+
+
+def review(d: dict) -> str:
+    what = f"'{d['name']}' 인물" if d["kind"] == "Character" else f"{d['name']}의 인물상"
+    return f"{what}을(를) {'승인' if d['approve'] else '거절'}했어요."
+
+
+def tier_label(tier: str) -> str:
+    return TIER.get(tier, "인물")
+
+
 def commit(out: dict) -> str:
     ep = out["ep"]
     if out.get("already"):
@@ -134,15 +161,16 @@ def commit(out: dict) -> str:
     if out.get("portrait_due"):
         L.append("정리하면 좋아요:")
         L += [f"- {d['name']}은(는) 인물상을 정리한 뒤 새로운 면이 {d['n']}개 쌓였어요. 지금까지의 변화를 녹여 인물상을 다시 써 주세요." for d in out["portrait_due"]]
-    checks = [f"본문에 \"{m['seen_as']}\"이(가) 나오는데 이번 화 등장인물에 없어요." for m in out["missing"]]
-    checks += [f"{g['name']}은(는) 이미 {STATE[g['state']]} 상태인데 이번 화에 나와요. 회상이 아니라면 복귀 기록이 필요해요." for g in out["gone_appears"]]
+    checks = commit_checks(out)
     if checks:
         L.append("확인해 주세요:")
         L += [f"- {c}" for c in checks]
-    if out["rejected"]:
-        L.append("저장하지 못한 것:")
-        L += [f"- {REASON[r['reason']].format(name=r['name'])} {r['what']} 1건을 빼고 기록했어요." for r in out["rejected"]]
     return "\n".join(L)
+
+
+def commit_happened(out: dict) -> str:
+    """확인 항목을 뺀, 이번 화에서 생긴 것만."""
+    return commit({**out, "missing": [], "gone_appears": [], "rejected": []})
 
 
 CONTEXT_LIMIT = 6000  # shortcut: 토큰 대신 글자 수로 제한. 실제 토큰 수를 재면 조정

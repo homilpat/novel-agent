@@ -44,7 +44,7 @@ def test_commit_summary_clean():
 
 def test_rejected_messages_clean():
     for code in presenter.REJECTED:
-        clean(presenter.rejected(code, {"name": "도윤", "expected": 2, "got": 3, "missing": 2}))
+        clean(presenter.rejected(code, {"name": "도윤", "expected": 2, "got": 3, "missing": 2, "ep": 3}))
     clean(presenter.rejected("whatever", {}))
 
 

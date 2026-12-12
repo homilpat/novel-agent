@@ -1,0 +1,87 @@
+"""웹 API → 에이전트 → MCP 서버 → 그래프 전체 흐름. Claude 대신 가짜를 써서 비용 없이 돈다."""
+import pytest
+from starlette.testclient import TestClient
+
+from novel_mcp.agent import XChange, XEvent, XNew, XOut, to_extraction
+from novel_mcp.schema import Extraction
+from novel_mcp.web import create_app
+from test_presenter import clean
+
+
+class FakeLLM:
+    async def plan(self, context, n):
+        assert "[진행]" in context
+        return [{"axis_label": "관계", "title": f"선택 {i}", "summary": "도윤이 박 선장을 만난다.", "new_elements": ["박 선장"]} for i in range(n)]
+
+    async def write(self, context, direction):
+        return "도윤은 선착장에서 박 선장을 만났다.\n\n지안이 뒤따라왔다."
+
+    async def extract(self, context, text, names, portrait_due):
+        assert "도윤" in names
+        return XOut(
+            summary="도윤이 박 선장을 만난다", characters_present=["도윤", "지안", "박 선장"],
+            new_entities=[XNew(type="Character", name="박 선장", note="선착장 노인", owner="")],
+            events=[XEvent(key="a", summary="만남", type="만남", participants=["도윤"], causes=[])],
+            changes=[XChange(kind="relation", subject="도윤", object="지안", item="", to="", from_owner="", value="경계", trigger="a")],
+            facets=[], portraits=[],
+        )
+
+
+def test_to_extraction_drops_empty_and_renames_from():
+    x = XOut(summary="s", characters_present=[], new_entities=[], events=[], facets=[], portraits=[],
+             changes=[XChange(kind="item_move", subject="", object="", item="칩", to="지안", from_owner="도윤", value="", trigger="")])
+    d = to_extraction(x, "ai", "author")
+    assert d["changes"] == [{"kind": "item_move", "item": "칩", "to": "지안", "from": "도윤"}]
+    Extraction.model_validate(d)
+
+
+@pytest.fixture
+def client(db):
+    with TestClient(create_app(FakeLLM())) as c:
+        yield c
+
+
+def test_full_flow(db, client):
+    r = client.post("/api/works", json={"title": "섬의 수리공", "genre": "현대 판타지", "target_eps": 50})
+    w = r.json()["work_id"]
+    try:
+        clean(r.json()["summary"])
+        for name in ("도윤", "지안"):
+            r = client.post(f"/api/works/{w}/characters", json={"name": name, "tier": "main", "personality": {"core": "무뚝뚝함"}})
+            assert r.status_code == 200
+            clean(r.json()["summary"])
+
+        r = client.post(f"/api/works/{w}/plan")
+        plan = r.json()
+        assert plan["ep"] == 1 and len(plan["options"]) == 5
+
+        r = client.post(f"/api/works/{w}/episodes", json={"ep": 1, "option_index": 0})
+        assert r.status_code == 200, r.json()
+        out = r.json()
+        for text in [out["summary"], *out["checks"], *[p["label"] for p in out["pending"]]]:
+            clean(text)
+        assert any("박 선장" in p["label"] for p in out["pending"])
+
+        g = client.get(f"/api/works/{w}/graph?ep=1").json()
+        assert {n["name"]: n["tier_label"] for n in g["nodes"]}["박 선장"] == "단역"
+        assert [e["label"] for e in g["edges"]] == ["경계"]
+
+        key = next(p["key"] for p in out["pending"] if "박 선장" in p["label"])
+        r = client.post(f"/api/works/{w}/pending/{key}", json={"approve": False})
+        clean(r.json()["summary"])
+        assert "박 선장" not in [n["name"] for n in client.get(f"/api/works/{w}/graph?ep=1").json()["nodes"]]
+
+        clean(client.get(f"/api/works/{w}/characters/도윤?ep=1").json()["summary"])
+        assert client.get(f"/api/works/{w}").json()["episodes"] == [{"ep": 1, "summary": "도윤이 박 선장을 만난다"}]
+        assert "선착장" in client.get(f"/api/works/{w}/episodes/1").json()["text"]
+    finally:
+        with db.driver().session() as s:
+            s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)
+
+
+def test_errors_are_sentences(db, client):
+    for r in (client.post("/api/works/wnone00/plan"),
+              client.post("/api/works/wnone00/episodes", json={"ep": 1, "option_index": 0}),
+              client.get("/api/works/wnone00/episodes/3")):
+        assert r.status_code == 400
+        clean(r.json()["summary"])

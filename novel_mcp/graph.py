@@ -244,7 +244,8 @@ def get_character(w: str, name: str, ep: int | None = None) -> dict:
             w=w, id=cid, ep=n,
         ).single()
         portrait = tx.run(
-            "MATCH (:Character {work_id:$w, id:$id})-[:HAS_PORTRAIT]->(p:Portrait) WHERE p.ep <= $ep "
+            "MATCH (:Character {work_id:$w, id:$id})-[:HAS_PORTRAIT]->(p:Portrait) "
+            "WHERE p.ep <= $ep AND coalesce(p.review, '') <> 'rejected' "
             "RETURN p.ep AS ep, p.text AS text ORDER BY p.ep DESC LIMIT 1",
             w=w, id=cid, ep=n,
         ).single()
@@ -285,6 +286,71 @@ def items_at(w: str, ep: int, only: list[str] | None = None) -> list[dict]:
         ).data()
 
     return _read(tx_fn)
+
+
+# ---------- 웹 화면용 조회 ----------
+def list_episodes(w: str) -> list[dict]:
+    def tx_fn(tx):
+        _require_work(tx, w)
+        return tx.run(
+            "MATCH (e:Episode {work_id:$w}) RETURN e.no AS ep, e.summary AS summary ORDER BY e.no", w=w
+        ).data()
+
+    return _read(tx_fn)
+
+
+def get_episode(w: str, ep: int) -> dict:
+    def tx_fn(tx):
+        _require_work(tx, w)
+        rec = tx.run(
+            "MATCH (e:Episode {work_id:$w, no:$ep}) RETURN e.no AS ep, e.text AS text, e.summary AS summary",
+            w=w, ep=ep,
+        ).single()
+        if rec is None:
+            raise Rejected("no_episode", ep=ep)
+        return dict(rec)
+
+    return _read(tx_fn)
+
+
+def graph_at(w: str, ep: int) -> dict:
+    """ep화가 끝난 시점의 인물과 관계. 작가가 거절한 인물은 뺀다."""
+
+    def tx_fn(tx):
+        _require_work(tx, w)
+        nodes = tx.run(
+            "MATCH (c:Character {work_id:$w}) WHERE coalesce(c.first_ep, 0) <= $ep "
+            "AND coalesce(c.review, '') <> 'rejected' RETURN c.id AS key, c.name AS name, c.tier AS tier ORDER BY c.id",
+            w=w, ep=ep,
+        ).data()
+        edges = tx.run(
+            f"MATCH (a:Character {{work_id:$w}})-[r:RELATES]->(b:Character) WHERE {_at('r')} "
+            "RETURN a.id AS `from`, b.id AS `to`, r.state AS label",
+            w=w, ep=ep,
+        ).data()
+        keys = {n["key"] for n in nodes}
+        return {"nodes": nodes, "edges": [e for e in edges if e["from"] in keys and e["to"] in keys]}
+
+    return _read(tx_fn)
+
+
+def review(w: str, key: str, approve: bool) -> dict:
+    """AI가 만든 인물, 인물상에 대한 작가의 승인과 거절을 기록한다."""
+
+    def tx_fn(tx):
+        _require_work(tx, w)
+        rec = tx.run(
+            "MATCH (n {work_id:$w, id:$k}) WHERE n:Character OR n:Portrait "
+            "SET n.review = $r, n.reviewed_by = 'author' "
+            "WITH n OPTIONAL MATCH (c:Character)-[:HAS_PORTRAIT]->(n) "
+            "RETURN labels(n)[0] AS kind, coalesce(n.name, c.name) AS name",
+            w=w, k=key, r="approved" if approve else "rejected",
+        ).single()
+        if rec is None:
+            raise Rejected("no_pending")
+        return {**dict(rec), "approve": approve}
+
+    return _write(tx_fn)
 
 
 # ---------- 맥락 ----------
@@ -547,17 +613,19 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
         if not cid:
             reject("인물상", p.char, "unknown")
             continue
+        pid = f"p{ep}_{cid}"
         tx.run(
             "MATCH (c:Character {work_id:$w, id:$c}) "
             "CREATE (c)-[:HAS_PORTRAIT]->(:Portrait {work_id:$w, id:$id, ep:$ep, text:$t, origin:'ai'})",
-            w=w, c=cid, id=f"p{ep}_{cid}", ep=ep, t=p.text,
+            w=w, c=cid, id=pid, ep=ep, t=p.text,
         )
-        out["portraits"].append({"who": m["chars"][cid]["name"]})
+        out["portraits"].append({"id": pid, "who": m["chars"][cid]["name"]})
 
     # 인물상 정리 이후 쌓인 면이 많으면 다시 정리하라고 알린다
     out["portrait_due"] = tx.run(
         "MATCH (c:Character {work_id:$w}) WHERE c.id IN $present "
-        "OPTIONAL MATCH (c)-[:HAS_PORTRAIT]->(p:Portrait) WITH c, coalesce(max(p.ep), 0) AS since "
+        "OPTIONAL MATCH (c)-[:HAS_PORTRAIT]->(p:Portrait) WHERE coalesce(p.review, '') <> 'rejected' "
+        "WITH c, coalesce(max(p.ep), 0) AS since "
         "MATCH (c)-[:HAS_FACET]->(f:Facet) WHERE f.ep > since "
         "WITH c, count(f) AS n WHERE n >= $limit RETURN c.name AS name, n",
         w=w, present=present, limit=PORTRAIT_DUE,
