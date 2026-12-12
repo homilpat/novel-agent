@@ -2,13 +2,21 @@
 import pytest
 from starlette.testclient import TestClient
 
-from novel_mcp.agent import XChange, XEvent, XNew, XOut, to_extraction
+from novel_mcp.agent import XChange, XChar, XEvent, XNew, XOut, XSetup, to_extraction
 from novel_mcp.schema import Extraction
 from novel_mcp.web import create_app
 from test_presenter import clean
 
 
 class FakeLLM:
+    async def setup(self, text):
+        assert "한서윤" in text
+        c = dict(inner="", arc_direction="", never=[])
+        return XSetup(title="달이 잠든 궁전", genre="로맨스 판타지", target_eps=100, logline="서기관이 운명을 바꾼다.", characters=[
+            XChar(name="한서윤", tier="main", by_author=True, core="냉철하지만 약자에게 다정함", speech="차분한 존댓말", **c),
+            XChar(name="강도겸", tier="main", by_author=True, core="능청스러움", speech="느긋한 반말", **c),
+            XChar(name="윤 상궁", tier="support", by_author=False, core="왕실 비밀을 아는 노인", speech="낮은 하오체", **c)])
+
     async def plan(self, context, n):
         assert "[진행]" in context
         return [{"axis_label": "관계", "title": f"선택 {i}", "summary": "도윤이 박 선장을 만난다.", "new_elements": ["박 선장"]} for i in range(n)]
@@ -97,3 +105,21 @@ def test_missing_api_key_is_a_sentence(db, monkeypatch):
         finally:
             with db.driver().session() as s:
                 s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)
+
+
+def test_setup_from_natural_language(db, client):
+    text = "달이 잠든 궁전. 로판 100화. 죽음을 되돌린 서기관 한서윤이 왕실 비밀을 밝힌다. 강도겸은 능청스러운 조력자."
+    r = client.post("/api/works/setup", json={"text": text})
+    assert r.status_code == 200, r.json()
+    out = r.json()
+    w = out["work_id"]
+    try:
+        clean(out["summary"])
+        assert [p["label"] for p in out["pending"]] == ["AI가 추가한 인물: 윤 상궁 (조연) - 왕실 비밀을 아는 노인"]
+        names = {n["name"]: n["tier_label"] for n in client.get(f"/api/works/{w}/graph?ep=0").json()["nodes"]}
+        assert names == {"한서윤": "주연", "강도겸": "주연", "윤 상궁": "조연"}
+        assert db.get_character(w, "한서윤")["personality"]["speech"] == "차분한 존댓말"
+        assert client.post("/api/works/setup", json={"text": " "}).status_code == 400
+    finally:
+        with db.driver().session() as s:
+            s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)

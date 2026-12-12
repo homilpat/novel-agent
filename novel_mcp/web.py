@@ -69,6 +69,11 @@ def create_app(llm=None) -> Starlette:
                                   target_eps=int(b.get("target_eps") or 100), logline=b.get("logline", ""))
         return {"work_id": out["data"]["work_id"], "summary": out["summary"]}
 
+    async def setup_work(r):
+        b = await r.json()
+        _spend()
+        return await agent(r).setup(b.get("text", ""))
+
     async def add_character(r):
         b = await r.json()
         out = await agent(r).call("character", action="upsert", work_id=r.path_params["w"], name=b.get("name", ""),
@@ -113,6 +118,7 @@ def create_app(llm=None) -> Starlette:
 
     routes = [
         Route("/api/works", api(create_work), methods=["POST"]),
+        Route("/api/works/setup", api(setup_work), methods=["POST"]),
         Route("/api/works/{w}", api(get_work), methods=["GET"]),
         Route("/api/works/{w}/characters", api(add_character), methods=["POST"]),
         Route("/api/works/{w}/characters/{name}", api(get_character), methods=["GET"]),

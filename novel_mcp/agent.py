@@ -82,6 +82,25 @@ class XOut(BaseModel):
     portraits: list[XPortrait]
 
 
+class XChar(BaseModel):
+    name: str
+    tier: Literal["main", "support", "extra"]
+    by_author: bool
+    core: str
+    inner: str
+    speech: str
+    arc_direction: str
+    never: list[str]
+
+
+class XSetup(BaseModel):
+    title: str
+    genre: str
+    target_eps: int
+    logline: str
+    characters: list[XChar]
+
+
 def to_extraction(x: XOut, author: str, picked_by: str) -> dict:
     def clean(d: dict, rename: dict | None = None) -> dict:
         return {(rename or {}).get(k, k): v for k, v in d.items() if v not in ("", None)}
@@ -98,6 +117,16 @@ def to_extraction(x: XOut, author: str, picked_by: str) -> dict:
 
 
 # ---------- 프롬프트 ----------
+SETUP_SYSTEM = """너는 한국 웹소설 공동작가다. 작가가 자유롭게 적은 작품 구상을 작품 정보와 인물 목록으로 정리한다.
+- title이 없으면 구상에 어울리는 제목을 짓는다. 목표 화 수 언급이 없으면 100. genre는 한국 웹소설 장르 이름(예: 로맨스 판타지, 회귀물).
+- logline: 한 문장 소개.
+- 작가가 언급한 인물은 by_author=true. 작가가 적은 내용만 정리하고 성격이나 사연을 지어내지 않는다. 적지 않은 칸은 "".
+  주인공과 중심 인물은 main, 나머지는 support.
+- 구상으로 볼 때 이야기 초반에 꼭 필요한데 작가가 적지 않은 인물(조력자, 적대자 등)이 있으면 0~3명까지 추가한다.
+  추가한 인물은 by_author=false, tier는 support. 이름, core(성격), speech(말투), arc_direction(성장 방향)을 채운다.
+- never: 그 인물이 절대 하지 않을 행동. 작가가 말한 것만, 없으면 빈 목록."""
+
+
 PLAN_SYSTEM = """너는 한국 웹소설 공동작가다. 주어진 맥락을 읽고 다음 화 전개 선택지를 만든다.
 - 선택지마다 방향이 겹치지 않게 한다. 방향은 사이다(바로 해소), 긴장 축적, 관계(인물 사이 변화), 떡밥 회수, 의외 중 하나다.
 - 맥락에 있는 인물의 성격, 하지 않는 행동, 현재 관계, 소지품, 생사와 모순되지 않게 한다.
@@ -143,6 +172,14 @@ class ClaudeLLM:
             self._c = anthropic.AsyncAnthropic()
         return self._c
 
+    async def setup(self, text: str) -> XSetup:
+        msg = await self.client.messages.parse(
+            model=MODEL, max_tokens=8000, output_config={"effort": "low"}, system=SETUP_SYSTEM,
+            messages=[{"role": "user", "content": text}], output_format=XSetup,
+        )
+        _check(msg)
+        return msg.parsed_output
+
     async def plan(self, context: str, n: int) -> list[dict]:
         msg = await self.client.messages.parse(
             model=MODEL, max_tokens=8000, output_config={"effort": "low"}, system=PLAN_SYSTEM,
@@ -185,6 +222,33 @@ class NovelAgent:
         if not out["data"].get("ok", False):
             raise AgentError(out["summary"])
         return out
+
+    async def setup(self, text: str) -> dict:
+        """자연어 구상 → 작품과 인물 등록. AI가 덧붙인 인물은 승인 대기로 돌려준다."""
+        if not text.strip():
+            raise AgentError("어떤 이야기인지 자유롭게 적어 주세요.")
+        x = await self.llm.setup(text)
+        out = await self.call("work", action="create", title=x.title, genre=x.genre,
+                              target_eps=max(1, x.target_eps), logline=x.logline)
+        w = out["data"]["work_id"]
+        lines, mine, added, pending = [out["summary"]], [], [], []
+        for c in x.characters:
+            personality = {k: v for k, v in (("core", c.core), ("inner", c.inner), ("speech", c.speech)) if v}
+            r = await self.call("character", action="upsert", work_id=w, name=c.name, tier=c.tier,
+                                personality=personality or None,
+                                arc={"direction": c.arc_direction} if c.arc_direction else None,
+                                never=c.never or None, origin="author" if c.by_author else "ai")
+            if c.by_author:
+                mine.append(c.name)
+            else:
+                added.append(c.name)
+                pending.append({"key": r["data"]["id"], "label": f"AI가 추가한 인물: {c.name} ({presenter.tier_label(c.tier)})"
+                                                                + (f" - {c.core}" if c.core else "")})
+        if mine:
+            lines.append("등록한 인물: " + ", ".join(mine))
+        if added:
+            lines.append("이야기에 필요해 보여 AI가 추가한 인물: " + ", ".join(added) + ". 확인 후 승인하거나 거절해 주세요.")
+        return {"work_id": w, "summary": "\n".join(lines), "pending": pending}
 
     async def plan(self, w: str) -> dict:
         info = (await self.call("work", action="get", work_id=w))["data"]
