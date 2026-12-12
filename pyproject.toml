@@ -1,0 +1,19 @@
+[project]
+name = "novel-mcp"
+version = "0.1.0"
+description = "웹소설 연재를 위한 지식그래프 MCP 서버"
+requires-python = ">=3.12"
+dependencies = ["mcp>=1.2,<2", "neo4j>=5.20", "pydantic>=2.7"]
+
+[project.scripts]
+novel-mcp = "novel_mcp.server:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
