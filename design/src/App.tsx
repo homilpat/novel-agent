@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 
 const API_BASE = "";
 // Mock data is only used to preview the screen without a server (VITE_USE_MOCK=1). In the real app, a server failure shows an error message.
@@ -263,7 +263,7 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
   return (
     <main className="create-shell">
       {toast && <Toast message={toast} onClose={() => setToast("")} />}
-      <div className="create-brand"><span><Icon name="pen" size={17} /></span> Co-writer Agent</div>
+      <div className="create-brand"><span><Icon name="pen" size={17} /></span> Novel Agent</div>
       <section className={`create-card ${setup ? "reviewing" : ""}`}>
         <header>
           <p className="eyebrow">Start a new serial</p>
@@ -368,23 +368,28 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
   const [summary, setSummary] = useState("");
 
   useEffect(() => {
+    let current = true;
     request<{ nodes: GraphNode[]; edges: GraphEdge[] }>(`/api/works/${workId}/graph?ep=${episode}`, {}, { nodes: baseNodes, edges: baseEdges })
-      .then((g) => { setNodes(g.nodes); setEdges(g.edges); })
+      .then((g) => { if (current) { setNodes(g.nodes); setEdges(g.edges); } })
       .catch(() => {});
+    return () => { current = false; };
   }, [workId, episode, version]);
 
-  // Put leads first and space everyone evenly around a circle
+  // Leads sit on a small inner ring, everyone else on an outer ring (supporting before minor), so ties to the leads stay short
   const positions = useMemo(() => {
-    const order = ["Lead", "Supporting", "Minor"];
-    const sorted = [...nodes].sort((a, b) => order.indexOf(a.tier_label) - order.indexOf(b.tier_label));
-    const r = sorted.length > 1 ? 125 : 0;
-    return Object.fromEntries(sorted.map((n, i) => {
-      const a = (i / sorted.length) * Math.PI * 2 - Math.PI / 2;
-      return [n.key, [210 + r * Math.cos(a), 170 + r * Math.sin(a)] as [number, number]];
-    }));
+    const ring = (list: GraphNode[], r: number, offset: number, wide = 1.15) => list.map((n, i) => {
+      const a = (i / list.length) * Math.PI * 2 - Math.PI / 2 + offset;
+      return [n.key, [260 + r * wide * Math.cos(a), 225 + r * Math.sin(a)] as [number, number]];
+    });
+    const leads = nodes.filter((n) => n.tier_label === "Lead");
+    const rest = [...nodes.filter((n) => n.tier_label === "Supporting"), ...nodes.filter((n) => n.tier_label !== "Lead" && n.tier_label !== "Supporting")];
+    if (!rest.length) return Object.fromEntries(ring(leads, leads.length > 1 ? 120 : 0, 0));
+    const clearance = (off: number) => Math.min(...rest.map((_, i) => Math.abs(Math.cos((i / rest.length) * Math.PI * 2 + off))));
+    const offset = [0, Math.PI / rest.length].reduce((a, b) => (clearance(b) > clearance(a) ? b : a));
+    return Object.fromEntries([...ring(leads, leads.length > 1 ? 86 : 0, Math.PI / 2), ...ring(rest, 196, offset, 1.28)]);
   }, [nodes]);
   const nodeColor = (tier: string) => tier === "Lead" ? "#455f56" : tier === "Supporting" ? "#b27658" : "#8e938e";
-  const radius = (tier: string) => tier === "Lead" ? 28 : tier === "Supporting" ? 22 : 17;
+  const radius = (tier: string) => tier === "Lead" ? 31 : tier === "Supporting" ? 25 : 20;
 
   async function selectNode(node: GraphNode) {
     setSelected(node);
@@ -411,20 +416,33 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
 
   return (
     <div className="graph-wrap">
-      <svg viewBox="0 0 420 340" role="img" aria-label={`Relationship map for episode ${episode}`}>
+      <svg viewBox="0 0 520 460" overflow="visible" role="img" aria-label={`Relationship map for episode ${episode}`}>
         {edges.filter((edge) => positions[edge.from] && positions[edge.to]).map((edge) => {
           const [x1, y1] = positions[edge.from];
           const [x2, y2] = positions[edge.to];
-          return <g key={`${edge.from}-${edge.to}`}><line x1={x1} y1={y1} x2={x2} y2={y2} className="graph-line" /><rect x={(x1 + x2) / 2 - Math.max(54, edge.label.length * 6.2 + 16) / 2} y={(y1 + y2) / 2 - 9} width={Math.max(54, edge.label.length * 6.2 + 16)} height="18" rx="9" className="edge-label-bg" /><text x={(x1 + x2) / 2} y={(y1 + y2) / 2 + 3} className="edge-label">{edge.label}</text></g>;
+          return <line key={`${edge.from}-${edge.to}`} x1={x1} y1={y1} x2={x2} y2={y2} className="graph-line" />;
         })}
         {nodes.map((node) => {
           const [x, y] = positions[node.key];
-          return <g key={node.key} className="graph-node" opacity={node.status_label ? 0.45 : 1} onClick={() => selectNode(node)} role="button" tabIndex={0}><circle cx={x} cy={y} r={radius(node.tier_label) + (selected?.key === node.key ? 4 : 0)} fill={selected?.key === node.key ? "#fff" : nodeColor(node.tier_label)} stroke={nodeColor(node.tier_label)} strokeWidth={selected?.key === node.key ? 3 : 1} /><text x={x} y={y + 4} fill={selected?.key === node.key ? nodeColor(node.tier_label) : "white"} className="node-name">{node.name}</text></g>;
+          return <g key={node.key} className="graph-node" opacity={node.status_label ? 0.45 : 1} onClick={() => selectNode(node)} role="button" tabIndex={0}><circle cx={x} cy={y} r={radius(node.tier_label) + (selected?.key === node.key ? 4 : 0)} fill={selected?.key === node.key ? "#fff" : nodeColor(node.tier_label)} stroke={nodeColor(node.tier_label)} strokeWidth={selected?.key === node.key ? 3 : 1} /><text x={x} y={y + 4} fill={selected?.key === node.key ? nodeColor(node.tier_label) : "white"} className="node-initials">{node.name.split(/[\s-]+/).filter(Boolean).slice(0, 2).map((w) => w[0].toUpperCase()).join("")}</text><text x={x} y={y + radius(node.tier_label) + 17} className="node-name">{node.name}</text></g>;
+        })}
+        {edges.filter((edge) => positions[edge.from] && positions[edge.to]).map((edge) => {
+          const [x1, y1] = positions[edge.from];
+          const [x2, y2] = positions[edge.to];
+          return <g key={`label-${edge.from}-${edge.to}`}><rect x={(x1 + x2) / 2 - Math.max(54, edge.label.length * 6.4 + 14) / 2} y={(y1 + y2) / 2 - 10} width={Math.max(54, edge.label.length * 6.4 + 14)} height="20" rx="10" className="edge-label-bg" /><text x={(x1 + x2) / 2} y={(y1 + y2) / 2 + 4} className="edge-label">{edge.label}</text></g>;
         })}
       </svg>
       {selected && <div className="person-card"><div><strong>{selected.name}</strong><span>{selected.tier_label}{selected.status_label ? ` · ${selected.status_label}` : ""}</span></div><p style={{ whiteSpace: "pre-line" }}>{summary}</p></div>}
     </div>
   );
+}
+
+// Episode text is plain prose; show *italic* runs as italics and a lone ---, *** or * * * line as a scene break
+function renderEpisode(text: string) {
+  return text.split("\n").filter((line) => line.trim()).map((line, index) =>
+    /^\s*(-{3,}|\*{3,}|(\*\s){2,}\*)\s*$/.test(line)
+      ? <p key={index} className="scene-break" aria-hidden="true">* * *</p>
+      : <p key={index}>{line.split(/(\*[^*]+\*)/).map((part, i) => /^\*[^*]+\*$/.test(part) ? <em key={i}>{part.slice(1, -1)}</em> : part)}</p>);
 }
 
 function Studio({ workId, title, target }: { workId: string; title: string; target: number }) {
@@ -503,6 +521,10 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
       setSelectedEpisode(result.ep);
       setGraphEpisode(result.ep);
       setEpisodes((current) => [{ ep: result.ep, summary: result.summary.split("\n")[0] }, ...current.filter((item) => item.ep !== result.ep)]);
+      // the result only carries the recording notice; the list needs the stored one-line summary
+      request<{ episodes: Episode[] }>(`/api/works/${workId}`, {}, { episodes: [] })
+        .then((d) => { if (d.episodes.length) setEpisodes([...d.episodes].reverse()); })
+        .catch(() => {});
       setGraphVersion((v) => v + 1);
       setOptions([]);
       setNextEp(result.ep + 1);
@@ -552,6 +574,12 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
   const selectedSummary = useMemo(() => episodes.find((item) => item.ep === selectedEpisode)?.summary, [episodes, selectedEpisode]);
   const inProgress = ["writing", "checking", "revising", "recording"].includes(phase);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const panelRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // follow the newest line while the episode streams in, unless the reader has scrolled up
+    const el = panelRef.current;
+    if (el && (phase === "writing" || phase === "revising") && el.scrollHeight - el.scrollTop - el.clientHeight < 400) el.scrollTop = el.scrollHeight;
+  }, [text, phase]);
 
   return (
     <div className="studio-shell">
@@ -579,9 +607,9 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
           </div>
         </aside>
 
-        <main className={`writing-panel ${mobilePanel === "writing" ? "mobile-active" : ""}`}>
+        <main ref={panelRef} className={`writing-panel ${mobilePanel === "writing" ? "mobile-active" : ""}`}>
           <div className="writing-inner">
-            <div className="section-heading"><div><p className="eyebrow">{options.length && phase === "idle" ? "Choose a direction" : `Episode ${selectedEpisode}`}</p><h1>{options.length && phase === "idle" ? "How should the next episode go?" : phase === "done" ? "Finished manuscript" : "Writing"}</h1></div>{phase === "done" && <span className="draft-badge">Draft</span>}</div>
+            <div className="section-heading"><div><p className="eyebrow">{options.length && phase === "idle" ? "Choose a direction" : phase === "idle" || inProgress ? `Episode ${nextEp}` : `Episode ${selectedEpisode}`}</p><h1>{options.length && phase === "idle" ? "How should the next episode go?" : phase === "done" ? "Finished manuscript" : phase === "idle" ? "Up next" : "Writing"}</h1></div>{phase === "done" && <span className="draft-badge">Draft</span>}</div>
 
             {!options.length && phase !== "done" && (
               <section className="empty-writing">
@@ -603,7 +631,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
             )}
 
             {inProgress && (
-              <section className="generation-state">
+              <section className={`generation-state ${text ? "compact" : ""}`}>
                 <div className="generating-orbit"><Icon name="spark" size={24} /></div>
                 <h2>{phase === "writing" ? "Writing your story" : phase === "checking" ? "Checking the draft" : phase === "revising" ? "Polishing the draft" : "Recording what happened in this episode"}</h2>
                 <p>{phase === "writing" ? `${words} words written. An episode usually takes a little over a minute.` : phase === "checking" ? "Length, style, AI-sounding phrases and the ending get a look before anything is saved." : phase === "revising" ? `The check found something to fix (length, style or the ending). ${words} words rewritten.` : "Sorting out changes to characters, relationships, and props."}</p>
@@ -622,12 +650,12 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
             )}
 
             {inProgress && text && (
-              <section className="episode-copy" aria-live="polite">{text.split("\n").map((paragraph, index) => paragraph ? <p key={index}>{paragraph}</p> : <br key={index} />)}</section>
+              <section className="episode-copy" aria-live="polite">{renderEpisode(text)}</section>
             )}
 
             {phase === "done" && (
               <div className="finished-content">
-                <section className="episode-copy">{text.split("\n").map((paragraph, index) => paragraph ? <p key={index}>{paragraph}</p> : <br key={index} />)}</section>
+                <section className="episode-copy">{renderEpisode(text)}</section>
                 <section className="created-summary"><div className="summary-icon"><Icon name="spark" /></div><div><h3>What happened in this episode</h3><p style={{ whiteSpace: "pre-line" }}>{summary}</p></div></section>
                 {checks.length > 0 && <section className="checks-box"><h3><span>!</span> Please check</h3><ul>{checks.map((check) => <li key={check}>{check}</li>)}</ul></section>}
                 {pending.length > 0 && <section className="pending-box"><div className="pending-head"><div><h3>Waiting for approval</h3><p>These won't be added to your story setup until you confirm them.</p></div><span>{pending.length}</span></div>{pending.map((item) => <div className="pending-item" key={item.key}><div className="pending-avatar"><Icon name="users" size={17} /></div><p>{item.label}</p><div><button onClick={() => decide(item, false)}>Reject</button><button className="approve" onClick={() => decide(item, true)}>Approve</button></div></div>)}</section>}

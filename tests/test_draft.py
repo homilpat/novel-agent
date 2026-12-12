@@ -52,3 +52,12 @@ def test_issue_sentences_are_clean():
         {"code": "too_long", "words": 4000, "target": draft.WORDS}]
     for s in [presenter.draft(issues), presenter.draft([]), *map(presenter.draft_issue, issues)]:
         clean(s)
+
+
+def test_names_are_not_repetition_and_long_paragraphs_count_words():
+    text = "\n\n".join("She walked into the Hall of Lasting Spring again." for _ in range(4))
+    assert "repetition" not in codes(draft.check(text))
+    assert "repetition" in codes(draft.check("\n\n".join("she could not stop the shaking again" for _ in range(4))))
+    beats = "\"No.\" She stood. \"Not now.\" He sighed. \"Fine.\" The door shut."
+    assert "long_paragraphs" not in codes(draft.check(beats))
+    assert "long_paragraphs" in codes(draft.check(" ".join(["word"] * 95) + "."))

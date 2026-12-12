@@ -704,8 +704,10 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
 
     # Missing-character alert: a name or alias (2+ characters) appears in the text but is not in the characters present
     m2 = _names(tx, w)
+    # characters only talked about or remembered: the extractor already accounted for them, so no alerts
+    mentioned = {m2["Character"][n] for n in ex.characters_mentioned if n in m2["Character"]}
     for cid, c in m2["chars"].items():
-        if cid in present:
+        if cid in present or cid in mentioned:
             continue
         hit = [n for n in [c["name"], *c["aliases"]] if len(n) >= 2 and _mentions(n, text)]
         if hit:
@@ -719,6 +721,6 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
         "RETURN c.id AS id, c.name AS name, r.state AS state",
         w=w, p=ep - 1,
     ):
-        if row["id"] not in revived and (row["id"] in present or _mentions(row["name"], text)):
+        if row["id"] not in revived and (row["id"] in present or (row["id"] not in mentioned and _mentions(row["name"], text))):
             out["gone_appears"].append({"name": row["name"], "state": row["state"]})
     return out

@@ -9,7 +9,7 @@ from collections import Counter
 WORDS = (2000, 2500)          # target length
 WORDS_OK = (1800, 3000)       # outside this range is a hard issue
 LONG_SENTENCE = 35            # words
-LONG_PARAGRAPH = 4            # sentences
+LONG_PARAGRAPH = 90           # words, about six lines on a phone
 AI_PHRASES_HARD = 3           # this many AI-sounding phrases make it a hard issue
 HARD = {"too_short", "too_long", "no_hook", "ai_phrases"}
 
@@ -46,12 +46,17 @@ def check(text: str, departed: list[dict] | None = None) -> list[dict]:
     long_s = [s for p in paragraphs for s in _sentences(p) if len(s.split()) > LONG_SENTENCE]
     if long_s:
         issues.append({"code": "long_sentences", "n": len(long_s), "example": long_s[0][:120]})
-    long_p = [p for p in paragraphs if len(_sentences(p)) > LONG_PARAGRAPH]
+    long_p = [p for p in paragraphs if len(p.split()) > LONG_PARAGRAPH]
     if long_p:
         issues.append({"code": "long_paragraphs", "n": len(long_p), "example": long_p[0][:120]})
 
-    tokens = re.findall(r"[a-z']+", text.lower())
-    grams = Counter(" ".join(tokens[i:i + 5]) for i in range(len(tokens) - 4))
+    tokens = re.findall(r"[A-Za-z']+", text)
+    # shortcut: a word that is never written in lowercase is taken as part of a name or place, which repeats
+    # naturally; phrases containing one are skipped. Misses names that are also common words ("Spring").
+    lower = {t for t in tokens if t.islower()}
+    names = {t for t in tokens if t[0].isupper() and t.lower() not in lower}
+    grams = Counter(" ".join(tokens[i:i + 5]).lower() for i in range(len(tokens) - 4)
+                    if not names.intersection(tokens[i:i + 5]))
     repeated = [g for g, n in grams.most_common(5) if n >= 3]
     if repeated:
         issues.append({"code": "repetition", "phrases": repeated[:3]})

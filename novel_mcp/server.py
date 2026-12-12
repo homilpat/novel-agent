@@ -136,7 +136,7 @@ def commit_episode(work_id: str, ep: int, text: str, extraction: dict) -> dict:
     """Always call after finishing an episode. text is the full episode. Refer to characters, items and places by
     name or alias. Example extraction:
     {"summary": "Mira exposes the photo", "author": "ai", "picked_by": "author",
-     "characters_present": ["Dorian", "Mira", "Captain Park"],
+     "characters_present": ["Dorian", "Mira", "Captain Park"], "characters_mentioned": ["Hazel"],
      "new_entities": [{"type": "Character", "name": "Captain Park", "note": "old man at the pier"},
                       {"type": "Item", "name": "waterproof chip", "owner": "Dorian"}, {"type": "Location", "name": "the pier"}],
      "events": [{"key": "a", "summary": "Mira exposes the photo", "type": "reveal", "participants": ["Mira"], "causes": []}],

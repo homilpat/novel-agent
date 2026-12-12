@@ -79,6 +79,7 @@ class Extraction(_M):
     author: Literal["ai", "human", "mixed"]
     picked_by: Literal["author", "ai"] = "author"
     characters_present: list[str] = []
+    characters_mentioned: list[str] = []
     new_entities: list[NewEntity] = []
     events: list[EventIn] = []
     changes: list[ChangeIn] = []

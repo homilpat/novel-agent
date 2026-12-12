@@ -173,3 +173,13 @@ def test_item_move_to_current_owner_is_ignored(db, work):
         new_entities=[{"type": "Item", "name": "탁본", "owner": "도윤"}],
         changes=[{"kind": "item_move", "item": "탁본", "to": "도윤"}]))
     assert out["item_moves"] == [{"item": "탁본", "from": None, "to": "도윤"}]
+
+
+def test_mentioned_characters_raise_no_alerts(db, work):
+    # talked about or remembered, not on stage: no missing-cast alert, and a dead one is not "back"
+    setup_cast(db, work)
+    db.commit_episode(work, 1, "", ex(changes=[{"kind": "status", "subject": "지안", "value": "dead"}]))
+    out = db.commit_episode(work, 2, "도윤은 지안을 떠올렸다.", ex(characters_present=["도윤"], characters_mentioned=["지안"]))
+    assert out["missing"] == [] and out["gone_appears"] == []
+    out = db.commit_episode(work, 3, "지안이 문을 열었다.", ex(characters_present=["지안"], characters_mentioned=["지안"]))
+    assert out["gone_appears"] == [{"name": "지안", "state": "dead"}]

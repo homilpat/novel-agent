@@ -42,7 +42,7 @@ class FakeLLM:
     async def extract(self, context, text, names, portrait_due):
         assert "도윤" in names
         return XOut(
-            summary="도윤이 박 선장을 만난다", characters_present=["도윤", "지안", "박 선장"],
+            summary="도윤이 박 선장을 만난다", characters_present=["도윤", "지안", "박 선장"], characters_mentioned=[],
             new_entities=[XNew(type="Character", name="박 선장", note="선착장 노인", owner="")],
             events=[XEvent(key="a", summary="만남", type="만남", participants=["도윤"], causes=[])],
             changes=[XChange(kind="relation", subject="도윤", object="지안", item="", to="", from_owner="", value="경계", trigger="a")],
@@ -51,7 +51,7 @@ class FakeLLM:
 
 
 def test_to_extraction_drops_empty_and_renames_from():
-    x = XOut(summary="s", characters_present=[], new_entities=[], events=[], facets=[], portraits=[],
+    x = XOut(summary="s", characters_present=[], characters_mentioned=[], new_entities=[], events=[], facets=[], portraits=[],
              changes=[XChange(kind="item_move", subject="", object="", item="칩", to="지안", from_owner="도윤", value="", trigger="")])
     d = to_extraction(x, "ai", "author")
     assert d["changes"] == [{"kind": "item_move", "item": "칩", "to": "지안", "from": "도윤"}]

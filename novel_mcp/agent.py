@@ -74,6 +74,7 @@ class XPortrait(BaseModel):
 class XOut(BaseModel):
     summary: str
     characters_present: list[str]
+    characters_mentioned: list[str]
     new_entities: list[XNew]
     events: list[XEvent]
     changes: list[XChange]
@@ -114,6 +115,7 @@ def to_extraction(x: XOut, author: str, picked_by: str) -> dict:
     return {
         "summary": x.summary, "author": author, "picked_by": picked_by,
         "characters_present": x.characters_present,
+        "characters_mentioned": x.characters_mentioned,
         "new_entities": [clean(n.model_dump()) for n in x.new_entities],
         "events": [e.model_dump() for e in x.events],
         "changes": [clean(c.model_dump(), {"from_owner": "from"}) for c in x.changes],
@@ -146,11 +148,12 @@ WRITE_SYSTEM = """You are a co-writer for serialized web fiction. Write one epis
 - Show emotion through action, dialogue and the senses instead of naming it ("she was sad").
 - Keep each character's personality, voice, things they never do, relationships, items held, location and alive status consistent with the context.
 - End the last scene at a point that makes readers want the next episode. Do not end on a lesson or a recap.
-- Output only the episode text in English. No title, episode number, notes or preface."""
+- Output only the episode text in English, as plain prose. No title, episode number, notes, preface or markdown; use *asterisks* only for a character's inner thoughts, and a line with *** for a scene break."""
 
 EXTRACT_SYSTEM = """You keep the records for a serialized web fiction story. Extract the facts to record from the episode just written. Never add anything that is not in the text.
 - Use the registered names below exactly. Put only first appearances in new_entities (an item's first holder goes in owner, otherwise "").
-- characters_present: every character who actually appears or speaks in this episode. Characters only mentioned in memories may be left out.
+- characters_present: every character who actually appears or speaks in this episode.
+- characters_mentioned: registered characters who are only talked about, remembered or named (including the dead), but do not appear.
 - events: only the important ones, 2 to 5. key: short, like a, b, c. causes: keys of events in this episode that caused it.
 - changes: when a relationship shifts, relation (value: one or two words for how subject now sees object); when an item changes hands, item_move (item, to, from_owner);
   when a character goes somewhere, move (subject, to); when a character leaves, dies or returns, status (value exited, dead or active);
