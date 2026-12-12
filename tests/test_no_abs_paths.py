@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-SKIP_DIRS = {".venv", ".git", "__pycache__", ".pytest_cache"}
+SKIP_DIRS = {".venv", ".git", "__pycache__", ".pytest_cache", "node_modules", "dist", ".figma"}  # 커밋하지 않는 폴더
 TEXT = {".py", ".md", ".toml", ".txt", ".json", ".yml", ".yaml", ".cypher", ".bat", ".ps1", ".sh"}
 PATTERNS = [
     re.compile(r"\b[A-Za-z]:[\\/]"),           # 드라이브 문자 경로

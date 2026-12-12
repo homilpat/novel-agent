@@ -20,9 +20,11 @@ Requires Python 3.12+, [uv](https://docs.astral.sh/uv/) and Neo4j 5.
 cp .env.example .env        # fill in ANTHROPIC_API_KEY and NEO4J_PASSWORD
 uv sync
 uv run --env-file .env novel-mcp      # MCP server over stdio
-uv run --env-file .env novel-agent    # co-writer web API on 127.0.0.1:8787
+cd design && pnpm install && pnpm build && cd ..   # build the web screen (Node 22)
+uv run --env-file .env novel-agent    # co-writer web app + API on http://127.0.0.1:8787
 uv run --env-file .env pytest         # tests (Neo4j tests skip if no DB)
 ```
 
 MCP tools: `work`, `character`, `context_for`, `commit_episode`, `state`.
+The web screen (`design/`, React + Vite) was designed in Figma Make and is served by `novel-agent` once built.
 Design notes are in `docs/` (Korean).

@@ -248,7 +248,7 @@ class NovelAgent:
             lines.append("등록한 인물: " + ", ".join(mine))
         if added:
             lines.append("이야기에 필요해 보여 AI가 추가한 인물: " + ", ".join(added) + ". 확인 후 승인하거나 거절해 주세요.")
-        return {"work_id": w, "summary": "\n".join(lines), "pending": pending}
+        return {"work_id": w, "title": x.title, "target_eps": max(1, x.target_eps), "summary": "\n".join(lines), "pending": pending}
 
     async def plan(self, w: str) -> dict:
         info = (await self.call("work", action="get", work_id=w))["data"]

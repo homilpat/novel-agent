@@ -5,6 +5,7 @@ import os
 import sys
 import traceback
 from contextlib import AsyncExitStack, asynccontextmanager
+from pathlib import Path
 
 import anthropic
 from neo4j.exceptions import AuthError, ServiceUnavailable
@@ -13,7 +14,8 @@ from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.responses import JSONResponse
-from starlette.routing import Route
+from starlette.routing import Mount, Route
+from starlette.staticfiles import StaticFiles
 
 from . import graph, presenter
 from .agent import AgentError, open_agent
@@ -128,6 +130,9 @@ def create_app(llm=None) -> Starlette:
         Route("/api/works/{w}/graph", api(get_graph), methods=["GET"]),
         Route("/api/works/{w}/pending/{key}", api(review), methods=["POST"]),
     ]
+    dist = Path(__file__).resolve().parent.parent / "design" / "dist"
+    if dist.is_dir():  # 빌드한 화면을 같은 주소에서 내보낸다
+        routes.append(Mount("/", StaticFiles(directory=dist, html=True)))
     origins = os.environ.get("NOVEL_CORS", "*").split(",")
     return Starlette(routes=routes, lifespan=lifespan,
                      middleware=[Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])])
