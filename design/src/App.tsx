@@ -129,6 +129,33 @@ async function request<T>(
   }
 }
 
+// 서버가 흘려보내는 진행 상황(server-sent events)을 받는다. 마지막은 done 또는 error.
+async function streamPost(path: string, body: unknown, onEvent: (event: any) => void) {
+  let response: Response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  } catch {
+    throw new ApiMessageError(OFFLINE);
+  }
+  if (!response.ok || !response.body) {
+    const data = await response.json().catch(() => null);
+    throw new ApiMessageError(data?.summary || OFFLINE);
+  }
+  const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += value;
+    let cut;
+    while ((cut = buffer.indexOf("\n\n")) >= 0) {
+      const line = buffer.slice(0, cut).split("\n").find((l) => l.startsWith("data: "));
+      buffer = buffer.slice(cut + 2);
+      if (line) onEvent(JSON.parse(line.slice(6)));
+    }
+  }
+}
+
 function elementsText(value: string | string[]) {
   return Array.isArray(value) ? value.join(" · ") : value;
 }
@@ -408,7 +435,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
   const [nextEp, setNextEp] = useState(1);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [custom, setCustom] = useState("");
-  const [phase, setPhase] = useState<"idle" | "planning" | "writing" | "checking" | "recording" | "done">("idle");
+  const [phase, setPhase] = useState<"idle" | "planning" | "writing" | "recording" | "done">("idle");
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
   const [checks, setChecks] = useState<string[]>([]);
@@ -448,37 +475,40 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
 
   async function writeEpisode() {
     if (selectedOption === null && !custom.trim()) return setToast("이야기 방향을 하나 선택해 주세요.");
-    // 서버는 한 번의 요청으로 집필, 검사, 기록을 모두 한다. 단계 표시는 걸리는 시간에 맞춘 어림이다.
+    type Result = { ep: number; text: string; summary: string; checks: string[]; pending: Pending[] };
+    const body = selectedOption !== null ? { ep: nextEp, option_index: selectedOption } : { ep: nextEp, custom };
     setPhase("writing");
-    const timers = [
-      setTimeout(() => setPhase((p) => (p === "writing" ? "checking" : p)), USE_MOCK ? 900 : 60000),
-      setTimeout(() => setPhase((p) => (p === "checking" ? "recording" : p)), USE_MOCK ? 1800 : 80000),
-    ];
+    setText("");
     try {
-      const data = await request<{ ep: number; text: string; summary: string; checks: string[]; pending: Pending[] }>(
-        `/api/works/${workId}/episodes`,
-        {
-          method: "POST",
-          body: JSON.stringify(selectedOption !== null ? { ep: nextEp, option_index: selectedOption } : { ep: nextEp, custom }),
-        },
-        { ep: nextEp, text: mockText, summary: "왕실 장부에서 죽은 사람의 이름을 발견한 서윤이 진실을 공개하기로 결심했다.", checks: [], pending: [] },
-      );
-      setText(data.text);
-      setSummary(data.summary);
-      setChecks(data.checks);
-      setPending(data.pending);
-      setSelectedEpisode(data.ep);
-      setGraphEpisode(data.ep);
-      setEpisodes((current) => [{ ep: data.ep, summary: data.summary.split("\n")[0] }, ...current.filter((item) => item.ep !== data.ep)]);
+      let data: Result | null = null;
+      if (USE_MOCK) {
+        data = await request<Result>(`/api/works/${workId}/episodes`, { method: "POST", body: JSON.stringify(body) },
+          { ep: nextEp, text: mockText, summary: "왕실 장부에서 죽은 사람의 이름을 발견한 서윤이 진실을 공개하기로 결심했다.", checks: [], pending: [] });
+      } else {
+        // 본문은 써지는 대로 화면에 붙이고, 기록 단계로 넘어가면 표시를 바꾼다
+        await streamPost(`/api/works/${workId}/episodes/stream`, body, (event) => {
+          if (event.type === "text") setText((current) => current + event.delta);
+          else if (event.type === "phase") setPhase(event.phase);
+          else if (event.type === "done") data = event;
+          else if (event.type === "error") throw new ApiMessageError(event.summary);
+        });
+      }
+      if (!data) throw new ApiMessageError(OFFLINE);
+      const result: Result = data;
+      setText(result.text);
+      setSummary(result.summary);
+      setChecks(result.checks);
+      setPending(result.pending);
+      setSelectedEpisode(result.ep);
+      setGraphEpisode(result.ep);
+      setEpisodes((current) => [{ ep: result.ep, summary: result.summary.split("\n")[0] }, ...current.filter((item) => item.ep !== result.ep)]);
       setGraphVersion((v) => v + 1);
       setOptions([]);
-      setNextEp(data.ep + 1);
+      setNextEp(result.ep + 1);
       setPhase("done");
     } catch (error) {
       setPhase("idle");
       setToast(error instanceof Error ? error.message : "원고를 완성하지 못했어요.");
-    } finally {
-      timers.forEach(clearTimeout);
     }
   }
 
@@ -519,7 +549,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
   }
 
   const selectedSummary = useMemo(() => episodes.find((item) => item.ep === selectedEpisode)?.summary, [episodes, selectedEpisode]);
-  const inProgress = ["writing", "checking", "recording"].includes(phase);
+  const inProgress = ["writing", "recording"].includes(phase);
 
   return (
     <div className="studio-shell">
@@ -573,20 +603,23 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
             {inProgress && (
               <section className="generation-state">
                 <div className="generating-orbit"><Icon name="spark" size={24} /></div>
-                <h2>{phase === "writing" ? "이야기를 쓰고 있어요" : phase === "checking" ? "원고를 꼼꼼히 살피고 있어요" : "새로운 설정을 기록하고 있어요"}</h2>
-                <p>보통 1~2분 정도 걸려요. 잠시 다른 곳을 둘러봐도 괜찮아요.</p>
+                <h2>{phase === "writing" ? "이야기를 쓰고 있어요" : "이번 화에서 생긴 일을 기록하고 있어요"}</h2>
+                <p>{phase === "writing" ? `${text.length.toLocaleString()}자 썼어요. 한 화는 보통 1분 남짓 걸려요.` : "인물, 관계, 소품 변화를 정리하는 중이에요."}</p>
                 <div className="steps">
                   {[
                     ["writing", "집필 중"],
-                    ["checking", "원고 검사"],
                     ["recording", "기록 중"],
                   ].map(([key, label], index) => {
-                    const order = { writing: 0, checking: 1, recording: 2 };
+                    const order = { writing: 0, recording: 1 };
                     const current = order[phase as keyof typeof order];
                     return <div className={current > index ? "complete" : current === index ? "current" : ""} key={key}><span>{current > index ? <Icon name="check" size={15} /> : index + 1}</span><strong>{label}</strong></div>;
                   })}
                 </div>
               </section>
+            )}
+
+            {inProgress && text && (
+              <section className="episode-copy" aria-live="polite">{text.split("\n").map((paragraph, index) => paragraph ? <p key={index}>{paragraph}</p> : <br key={index} />)}</section>
             )}
 
             {phase === "done" && (

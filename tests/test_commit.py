@@ -165,3 +165,11 @@ def test_dead_main_leaves_default_context(db, work):
     names = [c["name"] for c in db.context_data(work, 2, None)["characters"]]
     assert "도윤" in names and "지안" not in names
     assert db.graph_at(work, 1)["nodes"][1]["status"] == "dead"
+
+
+def test_item_move_to_current_owner_is_ignored(db, work):
+    setup_cast(db, work)
+    out = db.commit_episode(work, 1, "", ex(
+        new_entities=[{"type": "Item", "name": "탁본", "owner": "도윤"}],
+        changes=[{"kind": "item_move", "item": "탁본", "to": "도윤"}]))
+    assert out["item_moves"] == [{"item": "탁본", "from": None, "to": "도윤"}]

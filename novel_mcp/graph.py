@@ -605,6 +605,8 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             if frm is not None and (cur is None or cid_of(frm) != cur["id"]):
                 reject("소품 이동", frm, "not_owner")
                 continue
+            if from_id == s:  # 이미 가진 사람에게 가는 이동은 변화가 아니다
+                continue
         old_tier = m["chars"][s]["tier"] if kind == "role" else None
         c = {"id": f"ch{ep}_{seq}", "kind": kind, "subject_id": s, "object_id": o, "from_id": from_id,
              "value": value, "ep": ep, "seq": seq}

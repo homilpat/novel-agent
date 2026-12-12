@@ -190,11 +190,14 @@ class ClaudeLLM:
         _check(msg)
         return [o.model_dump() for o in msg.parsed_output.options][:n]
 
-    async def write(self, context: str, direction: str) -> str:
+    async def write(self, context: str, direction: str, on_text=None) -> str:
         async with self.client.messages.stream(
             model=MODEL, max_tokens=32000, output_config={"effort": "medium"}, system=WRITE_SYSTEM,
             messages=[{"role": "user", "content": f"{context}\n\n[작가가 고른 전개]\n{direction}"}],
         ) as stream:
+            if on_text:
+                async for t in stream.text_stream:
+                    await on_text(t)
             msg = await stream.get_final_message()
         _check(msg)
         return "".join(b.text for b in msg.content if b.type == "text").strip()
@@ -260,7 +263,12 @@ class NovelAgent:
         self.plans[w] = {"ep": ep, "options": options}
         return {"ep": ep, "options": options}
 
-    async def write_episode(self, w: str, ep: int, option_index: int | None = None, custom: str | None = None) -> dict:
+    async def write_episode(self, w: str, ep: int, option_index: int | None = None, custom: str | None = None,
+                            emit=None) -> dict:
+        """emit가 있으면 진행 상황을 흘려보낸다: 본문 조각(text), 단계(phase)."""
+        async def send(ev):
+            if emit:
+                await emit(ev)
         plan = self.plans.get(w)
         if custom:
             direction = custom
@@ -270,7 +278,9 @@ class NovelAgent:
         else:
             raise AgentError("고른 선택지를 찾지 못했어요. 다음 화 준비를 다시 눌러 주세요.")
         ctx = (await self.call("context_for", work_id=w, ep=ep))["data"]["context"]
-        text = await self.llm.write(ctx, direction)
+        await send({"type": "phase", "phase": "writing"})
+        text = await self.llm.write(ctx, direction, on_text=(lambda t: send({"type": "text", "delta": t})) if emit else None)
+        await send({"type": "phase", "phase": "recording"})
         names = [c["name"] for c in (await self.call("work", action="get", work_id=w))["data"]["characters"]]
         x = await self.llm.extract(ctx, text, names, self.portrait_due.get(w, []))
         out = (await self.call("commit_episode", work_id=w, ep=ep, text=text,

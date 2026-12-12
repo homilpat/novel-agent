@@ -21,8 +21,12 @@ class FakeLLM:
         assert "[진행]" in context
         return [{"axis_label": "관계", "title": f"선택 {i}", "summary": "도윤이 박 선장을 만난다.", "new_elements": ["박 선장"]} for i in range(n)]
 
-    async def write(self, context, direction):
-        return "도윤은 선착장에서 박 선장을 만났다.\n\n지안이 뒤따라왔다."
+    async def write(self, context, direction, on_text=None):
+        text = "도윤은 선착장에서 박 선장을 만났다.\n\n지안이 뒤따라왔다."
+        if on_text:
+            for i in range(0, len(text), 5):
+                await on_text(text[i:i + 5])
+        return text
 
     async def extract(self, context, text, names, portrait_due):
         assert "도윤" in names
@@ -120,6 +124,30 @@ def test_setup_from_natural_language(db, client):
         assert names == {"한서윤": "주연", "강도겸": "주연", "윤 상궁": "조연"}
         assert db.get_character(w, "한서윤")["personality"]["speech"] == "차분한 존댓말"
         assert client.post("/api/works/setup", json={"text": " "}).status_code == 400
+    finally:
+        with db.driver().session() as s:
+            s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)
+
+
+def _events(body: str) -> list[dict]:
+    import json
+    return [json.loads(line[6:]) for line in body.splitlines() if line.startswith("data: ")]
+
+
+def test_episode_streams_text_then_result(db, client):
+    w = client.post("/api/works", json={"title": "흐름"}).json()["work_id"]
+    try:
+        client.post(f"/api/works/{w}/characters", json={"name": "도윤", "tier": "main"})
+        client.post(f"/api/works/{w}/characters", json={"name": "지안", "tier": "main"})
+        client.post(f"/api/works/{w}/plan")
+        evs = _events(client.post(f"/api/works/{w}/episodes/stream", json={"ep": 1, "option_index": 1}).text)
+        assert [e["phase"] for e in evs if e["type"] == "phase"] == ["writing", "recording"]
+        done = evs[-1]
+        assert done["type"] == "done" and "".join(e["delta"] for e in evs if e["type"] == "text") == done["text"]
+        clean(done["summary"])
+        err = _events(client.post(f"/api/works/{w}/episodes/stream", json={"ep": 2, "option_index": 0}).text)
+        assert err[-1]["type"] == "error"
+        clean(err[-1]["summary"])
     finally:
         with db.driver().session() as s:
             s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)
