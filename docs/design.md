@@ -208,6 +208,7 @@ graph 함수는 결과를 dict로 돌려준다. 예: `commit_episode(...) -> {"n
 | item_move | OWNS | 새 소유자 → 소품 | 그 소품의 모든 소유 | 1 |
 | move | LOCATED | 인물 → 장소 | 그 인물의 모든 위치 | 1 |
 | status | STATUS {state: active, exited, dead} | 인물 → 그 화 | 그 인물의 모든 상태 | 1 |
+| role | ROLE {state: main, support, extra} | 인물 → 자기 자신 | 그 인물의 모든 역할 | 1 (등록, 자동 승격, AI 추출, 작가 수정이 모두 남김) |
 | speech | SPEAKS_TO {level, title} | 인물 → 인물 | 같은 두 인물 사이 | 2 |
 | knowledge | KNOWS {mode: knows, hides, believes} | 인물 → 사실 | 같은 인물과 사실 사이 | 3 |
 | item_value | (엣지 없음, 소품 값 갱신) | | | 3 |

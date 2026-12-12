@@ -14,7 +14,7 @@ type Option = {
   new_elements: string | string[];
 };
 type Pending = { key: string; label: string };
-type GraphNode = { key: string; name: string; tier_label: string };
+type GraphNode = { key: string; name: string; tier_label: string; status_label?: string };
 type GraphEdge = { from: string; to: string; label: string };
 
 const mockOptions: Option[] = [
@@ -391,10 +391,10 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
         })}
         {nodes.map((node) => {
           const [x, y] = positions[node.key];
-          return <g key={node.key} className="graph-node" onClick={() => selectNode(node)} role="button" tabIndex={0}><circle cx={x} cy={y} r={radius(node.tier_label) + (selected?.key === node.key ? 4 : 0)} fill={selected?.key === node.key ? "#fff" : nodeColor(node.tier_label)} stroke={nodeColor(node.tier_label)} strokeWidth={selected?.key === node.key ? 3 : 1} /><text x={x} y={y + 4} fill={selected?.key === node.key ? nodeColor(node.tier_label) : "white"} className="node-name">{node.name}</text></g>;
+          return <g key={node.key} className="graph-node" opacity={node.status_label ? 0.45 : 1} onClick={() => selectNode(node)} role="button" tabIndex={0}><circle cx={x} cy={y} r={radius(node.tier_label) + (selected?.key === node.key ? 4 : 0)} fill={selected?.key === node.key ? "#fff" : nodeColor(node.tier_label)} stroke={nodeColor(node.tier_label)} strokeWidth={selected?.key === node.key ? 3 : 1} /><text x={x} y={y + 4} fill={selected?.key === node.key ? nodeColor(node.tier_label) : "white"} className="node-name">{node.name}</text></g>;
         })}
       </svg>
-      {selected && <div className="person-card"><div><strong>{selected.name}</strong><span>{selected.tier_label}</span></div><p style={{ whiteSpace: "pre-line" }}>{summary}</p></div>}
+      {selected && <div className="person-card"><div><strong>{selected.name}</strong><span>{selected.tier_label}{selected.status_label ? ` · ${selected.status_label}` : ""}</span></div><p style={{ whiteSpace: "pre-line" }}>{summary}</p></div>}
     </div>
   );
 }

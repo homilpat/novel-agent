@@ -66,6 +66,8 @@ STATE_RULES = {
     "item_move": ("OWNS", "Character", "Item", "target", lambda c: {}),
     "move": ("LOCATED", "Character", "Location", "source", lambda c: {}),
     "status": ("STATUS", "Character", "Episode", "source", lambda c: {"state": c["value"]}),
+    # 역할(주연, 조연, 단역)도 화마다 바뀔 수 있다. 대상 노드가 따로 없어 인물 자신을 가리킨다
+    "role": ("ROLE", "Character", "Character", "source", lambda c: {"state": c["value"]}),
 }
 STATE_RELS = "|".join(r[0] for r in STATE_RULES.values())
 
@@ -85,6 +87,32 @@ def apply_change(tx, w: str, c: dict):
         f"CREATE (s)-[r:{rel} {{from_ep:$ep, via_change:$cid}}]->(t) SET r += $props",
         {**p, "props": props(c)},
     )
+    if c["kind"] == "role":  # c.tier는 현재 역할을 바로 읽기 위한 사본
+        tx.run("MATCH (s:Character {work_id:$w, id:$s}) SET s.tier = $v", w=w, s=c["subject_id"], v=c["value"])
+
+
+def record_change(tx, w: str, c: dict, key: str, trigger: str | None = None):
+    """Change 노드를 저장하고 상태 엣지에 반영한다. 화 기록과 작가 수정이 같이 쓴다."""
+    tx.run("MERGE (c:Change {work_id:$w, idempotency_key:$key}) ON CREATE SET c += $props, c.status = 'applied'",
+           w=w, key=key, props=c)
+    tx.run("MATCH (c:Change {work_id:$w, id:$c}), (e:Episode {work_id:$w, no:$ep}) MERGE (c)-[:IN_EPISODE]->(e)",
+           w=w, c=c["id"], ep=c["ep"])
+    for rel, nid in (("SUBJECT", c["subject_id"]), ("OBJECT", c["object_id"]), ("FROM", c.get("from_id"))):
+        if nid:
+            tx.run(f"MATCH (c:Change {{work_id:$w, id:$c}}), (n {{work_id:$w, id:$n}}) MERGE (c)-[:{rel}]->(n)",
+                   w=w, c=c["id"], n=nid)
+    if trigger:
+        tx.run("MATCH (v:Event {work_id:$w, id:$v}), (c:Change {work_id:$w, id:$c}) MERGE (v)-[:TRIGGERS]->(c)",
+               w=w, v=trigger, c=c["id"])
+    apply_change(tx, w, c)
+
+
+def set_role(tx, w: str, cid: str, tier: str, ep: int):
+    """화 기록 밖에서 역할을 바꾼다(등록, 작가 수정). 그 화 기록 뒤에 일어난 일로 친다."""
+    n = _next_seq(tx, w, "role")
+    c = {"id": f"ch{ep}_r{n}", "kind": "role", "subject_id": cid, "object_id": cid, "from_id": None,
+         "value": tier, "ep": ep, "seq": 1000 + n}
+    record_change(tx, w, c, key=f"{w}:{ep}:r{n}")
 
 
 def rebuild(w: str):
@@ -123,6 +151,10 @@ def _last_ep(tx, w: str) -> int:
 
 def _at(var: str) -> str:
     return f"{var}.from_ep <= $ep AND ({var}.to_ep IS NULL OR {var}.to_ep > $ep)"
+
+
+ROLE_AT = (f"OPTIONAL MATCH (c)-[ro:ROLE]->() WHERE {_at('ro')} "
+           f"OPTIONAL MATCH (c)-[st:STATUS]->() WHERE {_at('st')} ")
 
 
 def _names(tx, w: str) -> dict:
@@ -192,12 +224,15 @@ def upsert_character(w: str, name: str, fields: dict, aliases: list[str], origin
                 w=w, id=cid, name=name,
             )
         props = {k: (json.dumps(v, ensure_ascii=False) if k in JSON_FIELDS else v) for k, v in fields.items()}
-        old = tx.run("MATCH (c:Character {work_id:$w, id:$id}) RETURN c.origin AS o", w=w, id=cid).single()["o"]
+        rec = tx.run("MATCH (c:Character {work_id:$w, id:$id}) RETURN c.origin AS o, c.tier AS t", w=w, id=cid).single()
+        old, old_tier = rec["o"], rec["t"]
         org = json.loads(old or "{}") | {k: origin for k in fields}
         tx.run(
             "MATCH (c:Character {work_id:$w, id:$id}) SET c += $p, c.origin = $o",
             w=w, id=cid, p=props, o=json.dumps(org),
         )
+        if created or ("tier" in fields and fields["tier"] != old_tier):
+            set_role(tx, w, cid, fields.get("tier", "support"), _last_ep(tx, w))
         for a in aliases:
             tx.run(
                 "MATCH (c:Character {work_id:$w, id:$id}) MERGE (a:Alias {work_id:$w, name:$a}) "
@@ -243,6 +278,10 @@ def get_character(w: str, name: str, ep: int | None = None) -> dict:
             f"MATCH (:Character {{work_id:$w, id:$id}})-[r:STATUS]->() WHERE {_at('r')} RETURN r.state AS s",
             w=w, id=cid, ep=n,
         ).single()
+        role = tx.run(
+            f"MATCH (:Character {{work_id:$w, id:$id}})-[r:ROLE]->() WHERE {_at('r')} RETURN r.state AS s",
+            w=w, id=cid, ep=n,
+        ).single()
         portrait = tx.run(
             "MATCH (:Character {work_id:$w, id:$id})-[:HAS_PORTRAIT]->(p:Portrait) "
             "WHERE p.ep <= $ep AND coalesce(p.review, '') <> 'rejected' "
@@ -250,7 +289,7 @@ def get_character(w: str, name: str, ep: int | None = None) -> dict:
             w=w, id=cid, ep=n,
         ).single()
         return {
-            **_char_props(c["c"]), "aliases": c["aliases"], "ep": n, "facets": facets,
+            **_char_props(c["c"]), **({"tier": role["s"]} if role else {}), "aliases": c["aliases"], "ep": n, "facets": facets,
             "portrait": dict(portrait) if portrait else None,
             "location": loc["n"] if loc else None, "status": st["s"] if st else "active",
             "work_title": work["title"],
@@ -320,7 +359,9 @@ def graph_at(w: str, ep: int) -> dict:
         _require_work(tx, w)
         nodes = tx.run(
             "MATCH (c:Character {work_id:$w}) WHERE coalesce(c.first_ep, 0) <= $ep "
-            "AND coalesce(c.review, '') <> 'rejected' RETURN c.id AS key, c.name AS name, c.tier AS tier ORDER BY c.id",
+            "AND coalesce(c.review, '') <> 'rejected' " + ROLE_AT +
+            "RETURN c.id AS key, c.name AS name, coalesce(ro.state, c.tier) AS tier, "
+            "coalesce(st.state, 'active') AS status ORDER BY c.id",
             w=w, ep=ep,
         ).data()
         edges = tx.run(
@@ -372,7 +413,11 @@ def context_data(w: str, ep: int, names: list[str] | None) -> dict:
             ids = [m["Character"][x] for x in names if x in m["Character"]]
             unknown = [x for x in names if x not in m["Character"]]
         else:
-            mains = [i for i, c in m["chars"].items() if c["tier"] == "main"]
+            # 그 시점 주연 중 퇴장, 사망하지 않은 인물. 떠난 주연도 state로는 조회된다
+            mains = [r["id"] for r in tx.run(
+                "MATCH (c:Character {work_id:$w}) " + ROLE_AT +
+                "WITH c, coalesce(ro.state, c.tier) AS tier, coalesce(st.state, 'active') AS status "
+                "WHERE tier = 'main' AND status = 'active' RETURN c.id AS id ORDER BY c.id", w=w, ep=n)]
             prev = [r["id"] for r in tx.run(
                 "MATCH (c:Character)-[:APPEARS_IN]->(:Episode {work_id:$w, no:$n}) RETURN c.id AS id", w=w, n=n
             )] if n else []
@@ -415,7 +460,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
 
     out = {k: [] for k in (
         "new_characters", "merged", "new_items", "new_locations", "relations", "item_moves",
-        "moves", "statuses", "facets", "events", "promoted", "missing", "gone_appears", "rejected",
+        "moves", "statuses", "roles", "facets", "events", "promoted", "missing", "gone_appears", "rejected",
     )}
     out["ep"] = ep
     m = _names(tx, w)
@@ -449,6 +494,7 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
                 w=w, id=nid, n=ne.name, note=ne.note, ep=ep, o=json.dumps({"name": "ai"}),
             )
             m["chars"][nid] = {"id": nid, "name": ne.name, "tier": "extra", "aliases": []}
+            pending.append(("role", nid, nid, None, "extra", None))  # 첫 역할도 기록해 둬야 시점 조회가 맞다
             out["new_characters"].append({"id": nid, "name": ne.name, "note": ne.note})
         else:
             prefix = "i" if ne.type == "Item" else "l"
@@ -541,6 +587,12 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
                 reject("퇴장, 복귀", ch.subject, "unknown")
                 continue
             pending.append(("status", s, eid, None, ch.value, ch.trigger))
+        elif ch.kind == "role":
+            s = cid_of(ch.subject)
+            if not s:
+                reject("역할 변화", ch.subject, "unknown")
+                continue
+            pending.append(("role", s, s, None, ch.value, ch.trigger))
 
     for seq, (kind, s, o, frm, value, trig) in enumerate(pending, 1):
         from_id = None
@@ -553,26 +605,10 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             if frm is not None and (cur is None or cid_of(frm) != cur["id"]):
                 reject("소품 이동", frm, "not_owner")
                 continue
+        old_tier = m["chars"][s]["tier"] if kind == "role" else None
         c = {"id": f"ch{ep}_{seq}", "kind": kind, "subject_id": s, "object_id": o, "from_id": from_id,
              "value": value, "ep": ep, "seq": seq}
-        tx.run(
-            "MATCH (e:Episode {work_id:$w, no:$ep}) "
-            "MERGE (c:Change {work_id:$w, idempotency_key:$key}) "
-            "ON CREATE SET c += $props, c.status = 'applied' MERGE (c)-[:IN_EPISODE]->(e)",
-            w=w, ep=ep, key=f"{w}:{ep}:{seq}", props=c,
-        )
-        for rel, nid in (("SUBJECT", s), ("OBJECT", o), ("FROM", from_id)):
-            if nid:
-                tx.run(
-                    f"MATCH (c:Change {{work_id:$w, id:$c}}), (n {{work_id:$w, id:$n}}) MERGE (c)-[:{rel}]->(n)",
-                    w=w, c=c["id"], n=nid,
-                )
-        if trig:
-            tx.run(
-                "MATCH (v:Event {work_id:$w, id:$v}), (c:Change {work_id:$w, id:$c}) MERGE (v)-[:TRIGGERS]->(c)",
-                w=w, v=keymap[trig], c=c["id"],
-            )
-        apply_change(tx, w, c)
+        record_change(tx, w, c, key=f"{w}:{ep}:{seq}", trigger=keymap[trig] if trig else None)
         names = {i: d["name"] for i, d in m["chars"].items()}
         if kind == "relation":
             out["relations"].append({"a": names[s], "b": names[o], "state": value})
@@ -581,8 +617,11 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
             out["item_moves"].append({"item": item_name, "from": names.get(from_id), "to": names[s]})
         elif kind == "move":
             out["moves"].append({"who": names[s], "to": next(k for k, v in m["Location"].items() if v == o)})
-        else:
+        elif kind == "status":
             out["statuses"].append({"who": names[s], "state": value})
+        elif old_tier and old_tier != value and not any(n["id"] == s for n in out["new_characters"]):
+            out["roles"].append({"who": names[s], "from": old_tier, "to": value})
+            m["chars"][s]["tier"] = value
 
     # 성장 기록
     for i, f in enumerate(ex.facets, 1):
@@ -632,14 +671,19 @@ def _commit_tx(tx, w: str, ep: int, text: str, ex: Extraction) -> dict:
     ).data()
 
     # 자동 승격: 단역이 2개 화 이상 등장했거나 주연과 열린 관계가 있으면 조연
-    out["promoted"] = tx.run(
+    promo = tx.run(
         "MATCH (c:Character {work_id:$w, tier:'extra'}) WHERE c.id IN $present "
         "OPTIONAL MATCH (c)-[:APPEARS_IN]->(e:Episode) WITH c, count(DISTINCT e) AS eps "
         "OPTIONAL MATCH (c)-[r:RELATES]-(:Character {tier:'main'}) WHERE r.to_ep IS NULL "
         "WITH c, eps, count(r) AS rels WHERE eps >= 2 OR rels > 0 "
-        "SET c.tier = 'support' RETURN c.name AS name, eps >= 2 AS reappeared",
+        "RETURN c.id AS id, c.name AS name, eps >= 2 AS reappeared",
         w=w, present=present,
     ).data()
+    for i, p in enumerate(promo, len(pending) + 1):
+        c = {"id": f"ch{ep}_{i}", "kind": "role", "subject_id": p["id"], "object_id": p["id"], "from_id": None,
+             "value": "support", "ep": ep, "seq": i}
+        record_change(tx, w, c, key=f"{w}:{ep}:{i}")
+    out["promoted"] = [{"name": p["name"], "reappeared": p["reappeared"]} for p in promo]
 
     # 누락 알림: 본문에 이름이나 별칭(2글자 이상)이 나오는데 등장인물에 없음
     m2 = _names(tx, w)

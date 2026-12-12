@@ -48,6 +48,8 @@ def validation(err: ValidationError) -> str:
             lines.append(f"{where}: 달라진 면에는 계기가 된 사건이 필요해요.")
         elif "bad_status" in msg:
             lines.append(f"{where}: 상태는 활동 중, 퇴장, 사망 중 하나여야 해요.")
+        elif "bad_role" in msg:
+            lines.append(f"{where}: 역할은 주연, 조연, 단역 중 하나여야 해요.")
         elif "dup_event_key" in msg:
             lines.append("사건 이름이 겹쳐요. 사건마다 다른 이름을 붙여 주세요.")
         elif e["type"] == "missing":
@@ -121,7 +123,9 @@ def commit_checks(out: dict) -> list[str]:
 
 def commit_pending(out: dict) -> list[dict]:
     """작가 승인을 기다리는 AI 생성물. key는 승인 요청에만 쓰고 화면에 표시하지 않는다."""
-    items = [{"key": c["id"], "label": f"새 인물: {c['name']} (단역)" + (f" - {c['note']}" if c.get("note") else "")}
+    promoted = {p["name"] for p in out.get("promoted", [])}
+    items = [{"key": c["id"], "label": f"새 인물: {c['name']} ({'조연' if c['name'] in promoted else '단역'})"
+              + (f" - {c['note']}" if c.get("note") else "")}
              for c in out.get("new_characters", [])]
     items += [{"key": p["id"], "label": f"{p['who']}의 인물상 정리"} for p in out.get("portraits", [])]
     return items
@@ -155,6 +159,7 @@ def commit(out: dict) -> str:
     add("소품 이동", [f"{m['item']} ({m['from']} → {m['to']})" if m["from"] else f"{m['item']} ({m['to']} 소유)" for m in out["item_moves"]])
     add("위치 이동", [f"{m['who']} → {m['to']}" for m in out["moves"]])
     add("상태 변화", [f"{s['who']} {STATE[s['state']]}" for s in out["statuses"]])
+    add("역할 변화", [f"{r['who']} {TIER[r['from']]} → {TIER[r['to']]}" for r in out.get("roles", [])])
     for kind in ("reveal", "change"):
         add(FACET[kind], [f"{f['who']} \"{f['text']}\"" for f in out["facets"] if f["type"] == kind])
     add("인물상을 새로 정리함", [p["who"] for p in out.get("portraits", [])])

@@ -104,7 +104,8 @@ def create_app(llm=None) -> Starlette:
         w = r.path_params["w"]
         ep = int(r.query_params.get("ep") or (await run_in_threadpool(graph.get_work, w))["last_ep"])
         g = await run_in_threadpool(graph.graph_at, w, ep)
-        return {"nodes": [{"key": n["key"], "name": n["name"], "tier_label": presenter.tier_label(n["tier"])} for n in g["nodes"]],
+        return {"nodes": [{"key": n["key"], "name": n["name"], "tier_label": presenter.tier_label(n["tier"]),
+                           "status_label": "" if n["status"] == "active" else presenter.STATE[n["status"]]} for n in g["nodes"]],
                 "edges": g["edges"]}
 
     async def get_character(r):

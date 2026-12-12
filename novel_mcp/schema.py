@@ -4,6 +4,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 Tier = Literal["main", "support", "extra"]
+TIERS = ("main", "support", "extra")
 STATUS_VALUES = ("active", "exited", "dead")
 
 
@@ -27,7 +28,7 @@ class EventIn(_M):
 
 
 class ChangeIn(_M):
-    kind: Literal["relation", "item_move", "move", "status"]
+    kind: Literal["relation", "item_move", "move", "status", "role"]
     subject: str | None = None
     object: str | None = None
     item: str | None = None
@@ -43,12 +44,15 @@ class ChangeIn(_M):
             "item_move": ("item", "to"),
             "move": ("subject", "to"),
             "status": ("subject", "value"),
+            "role": ("subject", "value"),
         }[self.kind]
         missing = [f for f in need if not getattr(self, f)]
         if missing:
             raise ValueError("missing:" + ",".join(missing))
         if self.kind == "status" and self.value not in STATUS_VALUES:
             raise ValueError("bad_status")
+        if self.kind == "role" and self.value not in TIERS:
+            raise ValueError("bad_role")
         return self
 
 

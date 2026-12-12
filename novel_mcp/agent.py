@@ -50,7 +50,7 @@ class XEvent(BaseModel):
 
 
 class XChange(BaseModel):
-    kind: Literal["relation", "item_move", "move", "status"]
+    kind: Literal["relation", "item_move", "move", "status", "role"]
     subject: str
     object: str
     item: str
@@ -145,7 +145,8 @@ EXTRACT_SYSTEM = """너는 웹소설 기록 담당이다. 방금 쓴 본문에�
 - characters_present: 이번 화에 실제로 등장하거나 대사가 있는 인물 전부. 회상 속 언급만 된 인물은 빼도 된다.
 - events: 중요한 사건만 2~5개. key는 a, b, c처럼 짧게. causes에는 원인이 된 같은 화 사건 key.
 - changes: 관계가 바뀌면 relation(subject가 object를 어떻게 여기는지 value에 한두 단어), 소품이 넘어가면 item_move(item, to, from_owner),
-  인물이 장소를 옮기면 move(subject, to), 퇴장이나 사망이나 복귀면 status(value는 exited, dead, active). 쓰지 않는 칸은 "".
+  인물이 장소를 옮기면 move(subject, to), 퇴장이나 사망이나 복귀면 status(value는 exited, dead, active),
+  이번 화 사건으로 인물의 비중이 확실히 바뀌면 role(subject, value는 main, support, extra. 예: 단역이 중심 인물로 떠오름, 주연이 이야기에서 물러남). 쓰지 않는 칸은 "".
 - facets: 처음 드러난 성격의 면은 reveal, 사건 때문에 실제로 달라진 면은 change(change는 trigger에 사건 key 필수, reveal은 "").
 - portraits: 아래 "인물상 정리 대상"에 있는 인물만, 지금까지의 성격과 변화를 녹여 현재 인물상을 3~4문장으로 쓴다. 옛 면을 지우지 말고 녹인다. 대상이 없으면 빈 목록.
 - summary: 이번 화 줄거리 한두 문장."""

@@ -27,6 +27,7 @@ FULL = {
     "relations": [{"a": "도윤", "b": "지안", "state": "동료"}],
     "item_moves": [{"item": "칩", "from": "도윤", "to": "강모"}, {"item": "칩", "from": None, "to": "도윤"}],
     "moves": [{"who": "도윤", "to": "선착장"}], "statuses": [{"who": "박 선장", "state": "dead"}],
+    "roles": [{"who": "강모", "from": "extra", "to": "main"}],
     "facets": [{"who": "해숙", "type": "reveal", "text": "친절해짐"}, {"who": "도윤", "type": "change", "text": "챙김"}],
     "events": [{"id": "e3_1", "summary": "공개"}], "missing": [{"name": "강모", "seen_as": "강모"}],
     "portraits": [{"who": "도윤"}], "portrait_due": [{"name": "해숙", "n": 5}],

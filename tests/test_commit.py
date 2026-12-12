@@ -50,7 +50,7 @@ def test_resend_same_episode_is_noop(db, work):
     db.commit_episode(work, 1, "", payload)
     assert db.commit_episode(work, 1, "", payload) == {"already": True, "ep": 1}
     with db.driver().session() as s:
-        assert s.run("MATCH (c:Change {work_id:$w}) RETURN count(c) AS n", w=work).single()["n"] == 1
+        assert s.run("MATCH (c:Change {work_id:$w, ep:1}) RETURN count(c) AS n", w=work).single()["n"] == 1
 
 
 def test_episode_gap_rejected(db, work):
@@ -138,3 +138,30 @@ def test_rebuild_matches_incremental(db, work):
     db.rebuild(work)
     after = [db.relations_at(work, e) for e in (1, 2)] + [db.items_at(work, e) for e in (1, 2)]
     assert before == after
+
+
+def test_role_changes_over_time(db, work):
+    setup_cast(db, work)
+    db.commit_episode(work, 1, "", ex(new_entities=[{"type": "Character", "name": "조언겸"}], characters_present=["조언겸"]))
+    db.commit_episode(work, 2, "", ex(characters_present=["조언겸"]))  # 다시 등장 → 조연
+    out = db.commit_episode(work, 3, "", ex(changes=[{"kind": "role", "subject": "조언겸", "value": "main"},
+                                                      {"kind": "role", "subject": "지안", "value": "support"}]))
+    assert out["roles"] == [{"who": "조언겸", "from": "support", "to": "main"}, {"who": "지안", "from": "main", "to": "support"}]
+    assert [db.get_character(work, "조언겸", n)["tier"] for n in (1, 2, 3)] == ["extra", "support", "main"]
+    assert db.get_character(work, "지안", 2)["tier"] == "main"
+    tiers = {n["name"]: n["tier"] for n in db.graph_at(work, 1)["nodes"]}
+    assert tiers["조언겸"] == "extra" and tiers["지안"] == "main"
+    db.upsert_character(work, "지안", {"tier": "main"}, [], "author")  # 작가가 되돌림
+    assert db.get_character(work, "지안", 3)["tier"] == "main"
+    before = db.get_character(work, "조언겸", 2)["tier"]
+    db.rebuild(work)
+    assert db.get_character(work, "조언겸", 2)["tier"] == before
+    assert db.get_character(work, "지안", 3)["tier"] == "main"
+
+
+def test_dead_main_leaves_default_context(db, work):
+    setup_cast(db, work)
+    db.commit_episode(work, 1, "", ex(changes=[{"kind": "status", "subject": "지안", "value": "dead"}]))
+    names = [c["name"] for c in db.context_data(work, 2, None)["characters"]]
+    assert "도윤" in names and "지안" not in names
+    assert db.graph_at(work, 1)["nodes"][1]["status"] == "dead"
