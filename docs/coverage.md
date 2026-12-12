@@ -94,7 +94,7 @@ Stack the phases so that we can demo up to the earlier phases even if the later 
 The writing loop (plan -> context -> write -> record -> result summary), five-direction options at branch points, character structure (aliases, tier, personality, backstory, arc, lock, source), revealed and changed traits, automatic minor-character registration and promotion to supporting, items, locations, facts, foreshadowing, status window, record reapplication and idempotency, integrity checks, record omission warnings, constant-size context, payoff and frustration metrics, hooks in the first 3 episodes, the last scene of the paywall-conversion episode, AI usage report, `/new_novel` and `/next` prompts
 
 ### New in this plan
-Draft checking (`check_draft`), revision checklist (`/review`), recording of honorifics and forms of address, never-does, character location movement, marking of repeating event types
+Draft checking (`check_draft`, built), revision checklist (`review` MCP prompt, built), recording of honorifics and forms of address, never-does, character location movement, marking of repeating event types
 
 ### Deferred, then added back
 

@@ -28,6 +28,13 @@ class FakeLLM:
                 await on_text(text[i:i + 5])
         return text
 
+    async def revise(self, context, text, problems, on_text=None):
+        assert problems and "[Story]" in context
+        self.revised = True
+        if on_text:
+            await on_text(text)
+        return text
+
     async def extract(self, context, text, names, portrait_due):
         assert "도윤" in names
         return XOut(
@@ -141,9 +148,9 @@ def test_episode_streams_text_then_result(db, client):
         client.post(f"/api/works/{w}/characters", json={"name": "지안", "tier": "main"})
         client.post(f"/api/works/{w}/plan")
         evs = _events(client.post(f"/api/works/{w}/episodes/stream", json={"ep": 1, "option_index": 1}).text)
-        assert [e["phase"] for e in evs if e["type"] == "phase"] == ["writing", "recording"]
+        assert [e["phase"] for e in evs if e["type"] == "phase"] == ["writing", "revising", "recording"]  # the short fake text triggers one revision
         done = evs[-1]
-        assert done["type"] == "done" and "".join(e["delta"] for e in evs if e["type"] == "text") == done["text"]
+        assert done["type"] == "done" and "".join(e["delta"] for e in evs[evs.index({"type": "phase", "phase": "revising"}):] if e["type"] == "text") == done["text"]
         clean(done["summary"])
         err = _events(client.post(f"/api/works/{w}/episodes/stream", json={"ep": 2, "option_index": 0}).text)
         assert err[-1]["type"] == "error"

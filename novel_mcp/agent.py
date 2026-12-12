@@ -153,6 +153,12 @@ EXTRACT_SYSTEM = """You keep the records for a serialized web fiction story. Ext
 - summary: the episode's plot in one or two sentences.
 - Write everything in English."""
 
+REVISE_SYSTEM = """You are a co-writer for serialized web fiction. Revise the episode to fix the listed problems.
+- Keep the plot, scenes, names and facts; change only what the problems need.
+- Keep each character consistent with the context: personality, voice, things they never do, relationships, items, alive status.
+- Output the full revised episode text in English only. No notes."""
+
+
 def _check(msg):
     if msg.stop_reason == "refusal":
         raise AgentError("This direction could not be written. Please pick another option.")
@@ -195,6 +201,19 @@ class ClaudeLLM:
         async with self.client.messages.stream(
             model=MODEL, max_tokens=32000, output_config={"effort": "medium"}, system=WRITE_SYSTEM,
             messages=[{"role": "user", "content": f"{context}\n\n[Direction picked by the author]\n{direction}"}],
+        ) as stream:
+            if on_text:
+                async for t in stream.text_stream:
+                    await on_text(t)
+            msg = await stream.get_final_message()
+        _check(msg)
+        return "".join(b.text for b in msg.content if b.type == "text").strip()
+
+    async def revise(self, context: str, text: str, problems: list[str], on_text=None) -> str:
+        user = f"{context}\n\n[Problems to fix]\n" + "\n".join(f"- {p}" for p in problems) + f"\n\n[Episode text]\n{text}"
+        async with self.client.messages.stream(
+            model=MODEL, max_tokens=32000, output_config={"effort": "low"}, system=REVISE_SYSTEM,
+            messages=[{"role": "user", "content": user}],
         ) as stream:
             if on_text:
                 async for t in stream.text_stream:
@@ -281,6 +300,13 @@ class NovelAgent:
         ctx = (await self.call("context_for", work_id=w, ep=ep))["data"]["context"]
         await send({"type": "phase", "phase": "writing"})
         text = await self.llm.write(ctx, direction, on_text=(lambda t: send({"type": "text", "delta": t})) if emit else None)
+        stream_text = (lambda t: send({"type": "text", "delta": t})) if emit else None
+        issues = (await self.call("check_draft", work_id=w, ep=ep, text=text))["data"]["issues"]
+        if any(i["hard"] for i in issues):
+            # one revision only: a second pass costs another minute and rarely fixes what the first could not
+            await send({"type": "phase", "phase": "revising"})
+            text = await self.llm.revise(ctx, text, [presenter.draft_issue(i) for i in issues if i["hard"]], on_text=stream_text)
+            issues = (await self.call("check_draft", work_id=w, ep=ep, text=text))["data"]["issues"]
         await send({"type": "phase", "phase": "recording"})
         names = [c["name"] for c in (await self.call("work", action="get", work_id=w))["data"]["characters"]]
         x = await self.llm.extract(ctx, text, names, self.portrait_due.get(w, []))
@@ -289,7 +315,7 @@ class NovelAgent:
         self.portrait_due[w] = [d["name"] for d in out.get("portrait_due", [])]
         self.plans.pop(w, None)
         return {"ep": ep, "text": text, "summary": presenter.commit_happened(out),
-                "checks": presenter.commit_checks(out), "pending": presenter.commit_pending(out)}
+                "checks": [presenter.draft_issue(i) for i in issues if i["code"] != "departed_appears"] + presenter.commit_checks(out), "pending": presenter.commit_pending(out)}
 
 
 async def open_agent(stack: AsyncExitStack, llm=None) -> NovelAgent:

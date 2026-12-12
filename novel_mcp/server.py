@@ -7,7 +7,7 @@ from mcp.server.fastmcp import FastMCP
 from neo4j.exceptions import AuthError, ServiceUnavailable
 from pydantic import ValidationError
 
-from . import graph, presenter
+from . import draft, graph, presenter
 from .graph import Rejected
 from .schema import Extraction
 
@@ -15,6 +15,7 @@ mcp = FastMCP(
     "novel",
     instructions=(
         "Record keeper for serialized web fiction. Writing loop: get context with context_for → write the episode → "
+        "check it with check_draft and fix the hard issues (the review prompt gives a per-character checklist) → "
         "record it with commit_episode. The next episode's context is refused until the previous episode is recorded. "
         "Every tool returns summary and data. Show the author only the summary as is; use data only for later calls."
     ),
@@ -106,6 +107,27 @@ def context_for(work_id: str, ep: int, characters: list[str] | None = None) -> d
         return f"Prepared the writing context for episode {ep}.", {"context": presenter.context(d)}
 
     return _run("context_for", work_id, fn)
+
+
+@mcp.tool()
+def check_draft(work_id: str, ep: int, text: str) -> dict:
+    """Call on a finished draft before commit_episode. Checks length (2,000 to 2,500 words), phone-friendly sentences
+    and paragraphs, named emotions, phrases readers see as AI-written, repeated wording, an ending without a hook,
+    and characters who are dead or out of the story being named. Revise the hard issues before recording."""
+    def fn():
+        issues = draft.check(text, graph.departed(work_id, ep))
+        return presenter.draft(issues), {"issues": issues}
+
+    return _run("check_draft", work_id, fn)
+
+
+@mcp.prompt()
+def review(work_id: str, ep: int) -> str:
+    """Self-review checklist for a draft of episode ep: each character's personality, voice and never-does."""
+    try:
+        return presenter.checklist(graph.context_data(work_id, ep, None))
+    except Rejected as e:
+        return presenter.rejected(e.code, e.params)
 
 
 @mcp.tool()

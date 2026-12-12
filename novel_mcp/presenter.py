@@ -138,6 +138,51 @@ def review(d: dict) -> str:
     return f"{'Approved' if d['approve'] else 'Rejected'} {what}."
 
 
+def draft_issue(i: dict) -> str:
+    c = i["code"]
+    if c in ("too_short", "too_long"):
+        lo, hi = i["target"]
+        return f"The episode is {i['words']:,} words; aim for {lo:,} to {hi:,}."
+    if c == "long_sentences":
+        return f"{i['n']} sentence(s) run long for a phone screen, e.g. \"{i['example']}...\""
+    if c == "long_paragraphs":
+        return f"{i['n']} paragraph(s) are long blocks; break them up, e.g. \"{i['example']}...\""
+    if c == "telling":
+        return "Emotions are named instead of shown: " + ", ".join(f"\"{x}\"" for x in i["examples"]) + "."
+    if c in ("ai_phrases", "ai_phrase_few"):
+        return "Phrases readers often see as AI-written: " + ", ".join(f"\"{x}\"" for x in i["phrases"]) + "."
+    if c == "repetition":
+        return "Repeated wording: " + ", ".join(f"\"{x}\"" for x in i["phrases"]) + "."
+    if c == "no_hook":
+        return f"The ending wraps things up instead of leaving a hook: \"{i['ending']}...\""
+    if c == "departed_appears":
+        return f"{i['name']} is {'dead' if i['state'] == 'dead' else 'out of the story'} but is named in the draft. Fine for a memory; otherwise record their return."
+    return "Something in the draft needs a look."
+
+
+def draft(issues: list[dict]) -> str:
+    if not issues:
+        return "The draft passed every check."
+    return "\n".join(["Draft check:"] + [f"- {draft_issue(i)}" for i in issues])
+
+
+def checklist(d: dict) -> str:
+    """Self-review checklist built from each character's personality, voice and never-does."""
+    L = [f"Before saving episode {d['ep']}, check the draft against each character:"]
+    for c in d["characters"]:
+        p = c.get("personality") or {}
+        if p.get("core"):
+            L.append(f"- Does {c['name']} act like this: {p['core']}?")
+        if p.get("speech"):
+            L.append(f"- Does {c['name']} sound like this: {p['speech']}?")
+        for n in c.get("never") or []:
+            L.append(f"- {c['name']} never does this. Does the draft avoid it? {n}")
+    if len(L) == 1:
+        L.append("- No personality, voice or never-does notes are recorded yet.")
+    L.append("Fix any line that fails, keep the plot, and only then record the episode.")
+    return "\n".join(L)
+
+
 def tier_label(tier: str) -> str:
     return TIER.get(tier, "Character")
 

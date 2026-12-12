@@ -1,6 +1,5 @@
 """Neo4j reads and writes. All Cypher lives in this file. Results are returned as dicts; no sentences are built here."""
 import json
-import re
 import os
 import secrets
 import string
@@ -8,6 +7,7 @@ import string
 from neo4j import GraphDatabase
 from neo4j.exceptions import ServiceUnavailable
 
+from .draft import mentions as _mentions
 from .schema import Extraction
 
 
@@ -173,12 +173,6 @@ def _names(tx, w: str) -> dict:
     return out
 
 
-def _mentions(name: str, text: str) -> bool:
-    # shortcut: Latin-letter names must match as whole words ("Ann" is not in "Anne"); other scripts, such as
-    # Korean names with attached particles, match as substrings. Upgrade to proper tokenization if misses show up.
-    if name.isascii():
-        return re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text) is not None
-    return name in text
 
 
 def log_call(w: str, tool: str, summary: str):
@@ -449,6 +443,18 @@ def context_data(w: str, ep: int, names: list[str] | None) -> dict:
         "relations": relations_at(w, n, base["ids"]),
         "items": [i for i in items_at(w, n, base["ids"]) if i["owner"]],
     }
+
+
+def departed(w: str, ep: int) -> list[dict]:
+    """Characters dead or out of the story at the end of episode ep-1, with aliases, for the draft check."""
+    def fn(tx):
+        _require_work(tx, w)
+        chars = _names(tx, w)["chars"]
+        return [{"name": r["name"], "state": r["state"], "aliases": chars[r["id"]]["aliases"]} for r in tx.run(
+            "MATCH (c:Character {work_id:$w})-[r:STATUS]->() "
+            "WHERE r.from_ep <= $p AND (r.to_ep IS NULL OR r.to_ep > $p) AND r.state IN ['dead', 'exited'] "
+            "RETURN c.id AS id, c.name AS name, r.state AS state", w=w, p=ep - 1)]
+    return _read(fn)
 
 
 # ---------- Episode commits ----------
