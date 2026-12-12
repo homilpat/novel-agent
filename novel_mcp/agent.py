@@ -133,7 +133,15 @@ class ClaudeLLM:
     """Claude API 호출만 맡는다. 테스트에서는 같은 메서드를 가진 가짜로 바꾼다."""
 
     def __init__(self):
-        self.client = anthropic.AsyncAnthropic()
+        self._c = None
+
+    @property
+    def client(self):
+        if self._c is None:
+            if not os.environ.get("ANTHROPIC_API_KEY"):
+                raise AgentError("Claude API 키가 없어요. .env 파일의 ANTHROPIC_API_KEY에 키를 넣고 다시 켜 주세요.")
+            self._c = anthropic.AsyncAnthropic()
+        return self._c
 
     async def plan(self, context: str, n: int) -> list[dict]:
         msg = await self.client.messages.parse(

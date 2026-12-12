@@ -85,3 +85,15 @@ def test_errors_are_sentences(db, client):
               client.get("/api/works/wnone00/episodes/3")):
         assert r.status_code == 400
         clean(r.json()["summary"])
+
+
+def test_missing_api_key_is_a_sentence(db, monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "")
+    with TestClient(create_app()) as c:
+        w = c.post("/api/works", json={"title": "키 없음"}).json()["work_id"]
+        try:
+            r = c.post(f"/api/works/{w}/plan")
+            assert r.status_code == 400 and ".env" in r.json()["summary"]
+        finally:
+            with db.driver().session() as s:
+                s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)
