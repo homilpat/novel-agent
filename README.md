@@ -27,7 +27,7 @@ uv run --env-file .env pytest         # tests (Neo4j tests skip if no DB)
 
 MCP tools: `work`, `character`, `context_for`, `check_draft`, `commit_episode`, `state`. MCP prompt: `review` (per-character self-review checklist).
 
-The agent checks every draft without AI (length, phone-friendly style, named emotions, AI-sounding phrases, repetition, the ending hook) and rewrites it once when a hard issue is found, before recording.
+Before recording, the agent checks every draft: code measures length, phone-friendly style and repetition, and a quick Claude editor pass judges AI-sounding phrases, named emotions and the ending. A hard issue triggers one automatic revision.
 The web screen (`design/`, React + Vite) was designed in Figma Make and is served by `novel-agent` once built.
 Design notes are in `docs/` (Korean).
 

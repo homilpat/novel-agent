@@ -12,7 +12,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import BaseModel
 
-from . import presenter
+from . import draft, presenter
 
 MODEL = os.environ.get("NOVEL_MODEL", "claude-opus-5-5")
 
@@ -100,6 +100,13 @@ class XSetup(BaseModel):
     characters: list[XChar]
 
 
+class XJudge(BaseModel):
+    ai_phrases: list[str]
+    telling: list[str]
+    weak_ending: bool
+    ending_note: str
+
+
 def to_extraction(x: XOut, author: str, picked_by: str) -> dict:
     def clean(d: dict, rename: dict | None = None) -> dict:
         return {(rename or {}).get(k, k): v for k, v in d.items() if v not in ("", None)}
@@ -152,6 +159,13 @@ EXTRACT_SYSTEM = """You keep the records for a serialized web fiction story. Ext
 - portraits: only for characters listed under "Portrait rewrite due": write who they are now in 3 to 4 sentences, folding in their personality and changes so far. Fold old traits in instead of dropping them. Empty list if none are due.
 - summary: the episode's plot in one or two sentences.
 - Write everything in English."""
+
+JUDGE_SYSTEM = """You are an editor for serialized web fiction. Read the episode and report only clear problems, judging in context.
+- ai_phrases: phrases readers commonly recognize as AI-written clichés (e.g. "a testament to", "a flicker of", "the weight of",
+  "a breath she didn't know she was holding"). Copy each one exactly as it appears in the text. Empty if none.
+- telling: up to 3 exact quotes from the text where an emotion is named instead of shown through action, dialogue or the senses. Empty if none.
+- weak_ending: true only if the last scene wraps things up, moralizes or resolves everything, leaving readers no reason to open the next episode.
+- ending_note: if weak_ending, one short sentence saying why; otherwise ""."""
 
 REVISE_SYSTEM = """You are a co-writer for serialized web fiction. Revise the episode to fix the listed problems.
 - Keep the plot, scenes, names and facts; change only what the problems need.
@@ -208,6 +222,14 @@ class ClaudeLLM:
             msg = await stream.get_final_message()
         _check(msg)
         return "".join(b.text for b in msg.content if b.type == "text").strip()
+
+    async def judge(self, text: str) -> XJudge:
+        msg = await self.client.messages.parse(
+            model=MODEL, max_tokens=4000, output_config={"effort": "low"}, system=JUDGE_SYSTEM,
+            messages=[{"role": "user", "content": text}], output_format=XJudge,
+        )
+        _check(msg)
+        return msg.parsed_output
 
     async def revise(self, context: str, text: str, problems: list[str], on_text=None) -> str:
         user = f"{context}\n\n[Problems to fix]\n" + "\n".join(f"- {p}" for p in problems) + f"\n\n[Episode text]\n{text}"
@@ -301,12 +323,20 @@ class NovelAgent:
         await send({"type": "phase", "phase": "writing"})
         text = await self.llm.write(ctx, direction, on_text=(lambda t: send({"type": "text", "delta": t})) if emit else None)
         stream_text = (lambda t: send({"type": "text", "delta": t})) if emit else None
-        issues = (await self.call("check_draft", work_id=w, ep=ep, text=text))["data"]["issues"]
+
+        async def check(text):
+            """Code measures (MCP check_draft) plus the AI editor's judgment."""
+            measured = (await self.call("check_draft", work_id=w, ep=ep, text=text))["data"]["issues"]
+            j = await self.llm.judge(text)
+            return measured + draft.judged(j.ai_phrases, j.telling, j.weak_ending, j.ending_note, text)
+
+        await send({"type": "phase", "phase": "checking"})
+        issues = await check(text)
         if any(i["hard"] for i in issues):
             # one revision only: a second pass costs another minute and rarely fixes what the first could not
             await send({"type": "phase", "phase": "revising"})
             text = await self.llm.revise(ctx, text, [presenter.draft_issue(i) for i in issues if i["hard"]], on_text=stream_text)
-            issues = (await self.call("check_draft", work_id=w, ep=ep, text=text))["data"]["issues"]
+            issues = await check(text)
         await send({"type": "phase", "phase": "recording"})
         names = [c["name"] for c in (await self.call("work", action="get", work_id=w))["data"]["characters"]]
         x = await self.llm.extract(ctx, text, names, self.portrait_due.get(w, []))

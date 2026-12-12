@@ -111,9 +111,10 @@ def context_for(work_id: str, ep: int, characters: list[str] | None = None) -> d
 
 @mcp.tool()
 def check_draft(work_id: str, ep: int, text: str) -> dict:
-    """Call on a finished draft before commit_episode. Checks length (2,000 to 2,500 words), phone-friendly sentences
-    and paragraphs, named emotions, phrases readers see as AI-written, repeated wording, an ending without a hook,
-    and characters who are dead or out of the story being named. Revise the hard issues before recording."""
+    """Call on a finished draft before commit_episode. Measures what code checks reliably: length (2,000 to 2,500
+    words), phone-friendly sentences and paragraphs, repeated wording, and characters who are dead or out of the story
+    being named. Judgment calls (AI-sounding clichés, named emotions, a weak ending) are yours: use the review prompt.
+    Revise the hard issues before recording."""
     def fn():
         issues = draft.check(text, graph.departed(work_id, ep))
         return presenter.draft(issues), {"issues": issues}

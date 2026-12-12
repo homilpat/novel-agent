@@ -144,17 +144,17 @@ def draft_issue(i: dict) -> str:
         lo, hi = i["target"]
         return f"The episode is {i['words']:,} words; aim for {lo:,} to {hi:,}."
     if c == "long_sentences":
-        return f"{i['n']} sentence(s) run long for a phone screen, e.g. \"{i['example']}...\""
+        return f"{i['n']} sentence(s) run long for a phone screen. One starts: {i['example']}..."
     if c == "long_paragraphs":
-        return f"{i['n']} paragraph(s) are long blocks; break them up, e.g. \"{i['example']}...\""
+        return f"{i['n']} paragraph(s) are long blocks; break them up. One starts: {i['example']}..."
     if c == "telling":
-        return "Emotions are named instead of shown: " + ", ".join(f"\"{x}\"" for x in i["examples"]) + "."
+        return "Emotions are named instead of shown: " + " / ".join(i["examples"])
     if c in ("ai_phrases", "ai_phrase_few"):
-        return "Phrases readers often see as AI-written: " + ", ".join(f"\"{x}\"" for x in i["phrases"]) + "."
+        return "Phrases readers often see as AI-written: " + " / ".join(i["phrases"])
     if c == "repetition":
-        return "Repeated wording: " + ", ".join(f"\"{x}\"" for x in i["phrases"]) + "."
+        return "Repeated wording: " + " / ".join(i["phrases"])
     if c == "no_hook":
-        return f"The ending wraps things up instead of leaving a hook: \"{i['ending']}...\""
+        return "The ending does not leave readers wanting the next episode" + (f": {i['ending']}" if i["ending"] else ".")
     if c == "departed_appears":
         return f"{i['name']} is {'dead' if i['state'] == 'dead' else 'out of the story'} but is named in the draft. Fine for a memory; otherwise record their return."
     return "Something in the draft needs a look."
@@ -179,7 +179,10 @@ def checklist(d: dict) -> str:
             L.append(f"- {c['name']} never does this. Does the draft avoid it? {n}")
     if len(L) == 1:
         L.append("- No personality, voice or never-does notes are recorded yet.")
-    L.append("Fix any line that fails, keep the plot, and only then record the episode.")
+    L += ["- Does any phrase read like a stock AI cliché (\"a testament to\", \"a flicker of\", \"the weight of\")?",
+          "- Is any emotion named (\"she was sad\") where an action, a line of dialogue or a sensation could show it?",
+          "- Does the last scene leave a question open, or does it wrap up and moralize?",
+          "Fix any line that fails, keep the plot, and only then record the episode."]
     return "\n".join(L)
 
 

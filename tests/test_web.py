@@ -2,7 +2,7 @@
 import pytest
 from starlette.testclient import TestClient
 
-from novel_mcp.agent import XChange, XChar, XEvent, XNew, XOut, XSetup, to_extraction
+from novel_mcp.agent import XJudge, XChange, XChar, XEvent, XNew, XOut, XSetup, to_extraction
 from novel_mcp.schema import Extraction
 from novel_mcp.web import create_app
 from test_presenter import clean
@@ -27,6 +27,10 @@ class FakeLLM:
             for i in range(0, len(text), 5):
                 await on_text(text[i:i + 5])
         return text
+
+    async def judge(self, text):
+        # a made-up quote must be dropped; the weak ending is a hard issue on its own
+        return XJudge(ai_phrases=["not in the text"], telling=[], weak_ending=True, ending_note="It resolves everything.")
 
     async def revise(self, context, text, problems, on_text=None):
         assert problems and "[Story]" in context
@@ -148,7 +152,7 @@ def test_episode_streams_text_then_result(db, client):
         client.post(f"/api/works/{w}/characters", json={"name": "지안", "tier": "main"})
         client.post(f"/api/works/{w}/plan")
         evs = _events(client.post(f"/api/works/{w}/episodes/stream", json={"ep": 1, "option_index": 1}).text)
-        assert [e["phase"] for e in evs if e["type"] == "phase"] == ["writing", "revising", "recording"]  # the short fake text triggers one revision
+        assert [e["phase"] for e in evs if e["type"] == "phase"] == ["writing", "checking", "revising", "recording"]  # the short fake text triggers one revision
         done = evs[-1]
         assert done["type"] == "done" and "".join(e["delta"] for e in evs[evs.index({"type": "phase", "phase": "revising"}):] if e["type"] == "text") == done["text"]
         clean(done["summary"])

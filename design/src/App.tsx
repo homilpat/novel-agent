@@ -436,7 +436,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
   const [nextEp, setNextEp] = useState(1);
   const [selectedOption, setSelectedOption] = useState<number | null>(null);
   const [custom, setCustom] = useState("");
-  const [phase, setPhase] = useState<"idle" | "planning" | "writing" | "revising" | "recording" | "done">("idle");
+  const [phase, setPhase] = useState<"idle" | "planning" | "writing" | "checking" | "revising" | "recording" | "done">("idle");
   const [text, setText] = useState("");
   const [summary, setSummary] = useState("");
   const [checks, setChecks] = useState<string[]>([]);
@@ -550,7 +550,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
   }
 
   const selectedSummary = useMemo(() => episodes.find((item) => item.ep === selectedEpisode)?.summary, [episodes, selectedEpisode]);
-  const inProgress = ["writing", "revising", "recording"].includes(phase);
+  const inProgress = ["writing", "checking", "revising", "recording"].includes(phase);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
 
   return (
@@ -605,15 +605,15 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
             {inProgress && (
               <section className="generation-state">
                 <div className="generating-orbit"><Icon name="spark" size={24} /></div>
-                <h2>{phase === "writing" ? "Writing your story" : phase === "revising" ? "Polishing the draft" : "Recording what happened in this episode"}</h2>
-                <p>{phase === "writing" ? `${words} words written. An episode usually takes a little over a minute.` : phase === "revising" ? `The check found something to fix (length, style or the ending). ${words} words rewritten.` : "Sorting out changes to characters, relationships, and props."}</p>
+                <h2>{phase === "writing" ? "Writing your story" : phase === "checking" ? "Checking the draft" : phase === "revising" ? "Polishing the draft" : "Recording what happened in this episode"}</h2>
+                <p>{phase === "writing" ? `${words} words written. An episode usually takes a little over a minute.` : phase === "checking" ? "Length, style, AI-sounding phrases and the ending get a look before anything is saved." : phase === "revising" ? `The check found something to fix (length, style or the ending). ${words} words rewritten.` : "Sorting out changes to characters, relationships, and props."}</p>
                 <div className="steps">
                   {[
                     ["writing", "Writing"],
-                    ["revising", "Checking"],
+                    ["checking", "Checking"],
                     ["recording", "Recording"],
                   ].map(([key, label], index) => {
-                    const order = { writing: 0, revising: 1, recording: 2 };
+                    const order = { writing: 0, checking: 1, revising: 1, recording: 2 };
                     const current = order[phase as keyof typeof order];
                     return <div className={current > index ? "complete" : current === index ? "current" : ""} key={key}><span>{current > index ? <Icon name="check" size={15} /> : index + 1}</span><strong>{label}</strong></div>;
                   })}
