@@ -174,6 +174,7 @@ Measured on real runs with Claude Opus 5.5, one English episode:
 Requires Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 22 with pnpm, and Neo4j 5.
 
 ```bash
+git clone https://github.com/homilpat/novel-agent.git && cd novel-agent
 docker run -d -p 7687:7687 -e NEO4J_AUTH=neo4j/your-password neo4j:5   # or any Neo4j 5
 cp .env.example .env        # fill in ANTHROPIC_API_KEY and NEO4J_PASSWORD
 uv sync
@@ -183,7 +184,7 @@ uv run --env-file .env novel-agent    # open http://127.0.0.1:8787
 
 ### Use the MCP server from Claude Code
 ```bash
-claude mcp add novel -e NEO4J_PASSWORD=your-password -- uv run --directory /path/to/novel-mcp novel-mcp
+claude mcp add novel -e NEO4J_PASSWORD=your-password -- uv run --directory /path/to/novel-agent novel-mcp
 ```
 Then ask Claude Code to start a story. It gets the writing context, writes, checks the draft and records the episode with the tools above.
 
