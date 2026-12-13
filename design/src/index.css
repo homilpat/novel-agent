@@ -45,6 +45,7 @@
 .setup-loading p { margin-top: 3px; color: #7e8882; font-size: 11px; }
 .create-footer { margin-top: 34px; display: flex; align-items: center; justify-content: space-between; }
 .create-footer p { display: flex; align-items: center; gap: 7px; color: #7b847f; font-size: 11px; }
+.create-footer .primary-button { flex-shrink: 0; white-space: nowrap; margin-left: 16px; }
 .create-card.reviewing { max-width: 780px; }
 .sample-work { margin-top: 22px; padding-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid #e6e9e7; }
 .sample-work p { color: #7b847f; font-size: 12px; }
@@ -169,7 +170,7 @@
 .relation-head { padding: 22px 18px 10px; display: flex; justify-content: space-between; color: #6f7a74; }
 .relation-head p { color: #3f4943; font-size: 12px; font-weight: 700; }
 .relation-head span { display: block; margin-top: 2px; color: #969e99; font-size: 10.5px; }
-.graph-wrap { padding: 6px 34px 22px; }
+.graph-wrap { padding: 6px 14px 22px; }
 .graph-wrap svg { width: 100%; }
 .graph-line { stroke: #cdd5d0; stroke-width: 1; }
 .edge-label-bg { fill: #fafbfa; pointer-events: none; }
@@ -222,7 +223,7 @@
   .create-card h1 { font-size: 24px; }
   .story-input-wrap textarea { min-height: 280px; padding: 18px 18px 38px; font-size: 14px; }
   .create-footer { align-items: stretch; flex-direction: column; gap: 18px; }
-  .create-footer .primary-button { width: 100%; }
+  .create-footer .primary-button { width: 100%; margin-left: 0; }
   .setup-character-card { align-items: flex-start; flex-wrap: wrap; }
   .setup-character-card > div:last-child { width: 100%; margin-left: 40px; }
   .review-actions { align-items: stretch; flex-direction: column-reverse; }
@@ -236,3 +237,4 @@
   .pending-item { align-items: flex-start; flex-wrap: wrap; }
   .pending-item > div:last-child { margin-left: 38px; }
 }
+.empty-writing .hint { margin-top: 18px; color: #8b938e; font-size: 12px; }

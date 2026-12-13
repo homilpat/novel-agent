@@ -317,7 +317,7 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
               </div>
             )}
             <div className="create-footer">
-              <p><Icon name="spark" size={14} /> Anything the AI writes or records is finalized only after you check it.</p>
+              <p><Icon name="spark" size={14} /> Anything the AI writes or records is finalized only after you check it. Your story is kept in this browser only; other visitors can't see it.</p>
               <button className="primary-button" disabled={loading || !text.trim()}>
                 {loading ? "Setting up your story" : "Create story"}
                 {!loading && <Icon name="arrow" />}
@@ -438,11 +438,20 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
     }
   }
 
+  // Fit the map to what is actually drawn (circles and every name), so long names at the edges are never cut and no space is wasted.
+  const svgRef = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return;
+    const b = svg.getBBox();
+    if (b.width && b.height) svg.setAttribute("viewBox", `${b.x - 8} ${b.y - 8} ${b.width + 16} ${b.height + 16}`);
+  });
+
   if (!nodes.length) return <div className="graph-wrap"><p className="person-card">No characters have been added yet.</p></div>;
 
   return (
     <div className="graph-wrap">
-      <svg viewBox="-40 0 600 460" overflow="visible" role="img" aria-label={`Relationship map for episode ${episode}`}>
+      <svg ref={svgRef} viewBox="0 0 520 460" overflow="visible" role="img" aria-label={`Relationship map for episode ${episode}`}>
         {edges.filter((edge) => positions[edge.from] && positions[edge.to]).map((edge) => {
           const [x1, y1] = positions[edge.from];
           const [x2, y2] = positions[edge.to];
@@ -650,6 +659,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
                 <h2>Ready to start episode {nextEp}?</h2>
                 <p>Based on the characters and events so far,<br />I'll suggest a few directions the story could take.</p>
                 <button className="primary-button" onClick={prepare} disabled={phase === "planning"}>{phase === "planning" ? "Creating options" : <>Prepare next episode <Icon name="arrow" /></>}</button>
+                <p className="hint">Everything written here continues this story. To start a different one, use New story at the top.</p>
               </section>
             )}
 
@@ -658,7 +668,7 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
                 <div className="option-grid">
                   {options.map((option, index) => <button key={option.title} className={`option-card ${selectedOption === index ? "selected" : ""}`} onClick={() => { setSelectedOption(index); setCustom(""); }}><div className="option-top"><span className={`axis axis-${index}`}>{option.axis_label}</span><span className="select-dot">{selectedOption === index && <i />}</span></div><h2>{option.title}</h2><p>{option.summary}</p>{elementsText(option.new_elements) && <div className="new-elements"><span>New this episode</span>{elementsText(option.new_elements)}</div>}</button>)}
                 </div>
-                <div className="custom-direction"><label>Write your own</label><textarea value={custom} onChange={(e) => { setCustom(e.target.value); setSelectedOption(null); }} placeholder="Describe the direction you want the next episode to take." rows={3} /></div>
+                <div className="custom-direction"><label>Write your own</label><textarea value={custom} onChange={(e) => { setCustom(e.target.value); setSelectedOption(null); }} placeholder="Describe the direction you want the next episode of this story to take." rows={3} /></div>
                 <div className="action-row"><button className="primary-button" onClick={writeEpisode}>Write it this way <Icon name="arrow" /></button></div>
               </>
             )}

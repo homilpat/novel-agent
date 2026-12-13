@@ -15,7 +15,7 @@ from starlette.applications import Starlette
 from starlette.concurrency import run_in_threadpool
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
-from starlette.responses import JSONResponse, StreamingResponse
+from starlette.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
@@ -51,6 +51,21 @@ def _error(e: Exception) -> tuple[int, str]:
     if isinstance(e, anthropic.APIError):
         return 502, "Could not reach the writing AI. Please try again in a moment."
     return 500, presenter.UNKNOWN_ERROR
+
+
+class _Screen(StaticFiles):
+    """The page itself is never cached: after a redeploy an old copy would point at script files that no longer exist (blank screen)."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        if str(full_path).endswith(".html"):
+            return FileResponse(full_path, status_code=status_code, stat_result=stat_result, headers={"Cache-Control": "no-store"})
+        return super().file_response(full_path, stat_result, scope, status_code)
+
+
+def _writable(r):
+    """The shared sample is read-only: visitors write in their own copy, so nobody's episodes leak into the next visitor's sample."""
+    if r.path_params["w"] == os.environ.get("NOVEL_SAMPLE_WORK"):
+        raise AgentError("The sample story can't be changed. Open the sample again to get your own copy to write in.")
 
 
 def api(fn):
@@ -125,6 +140,7 @@ def create_app(llm=None) -> Starlette:
         return await agent(r).setup(b.get("text", ""))
 
     async def add_character(r):
+        _writable(r)
         b = await r.json()
         out = await agent(r).call("character", action="upsert", work_id=r.path_params["w"], name=b.get("name", ""),
                                   tier=b.get("tier") or None, personality=b.get("personality") or None)
@@ -137,11 +153,13 @@ def create_app(llm=None) -> Starlette:
         return {"title": d["title"], "last_ep": d["last_ep"], "target_eps": d["target_eps"], "episodes": eps}
 
     async def plan(r):
+        _writable(r)
         _spend()
         return await agent(r).plan(r.path_params["w"])
 
     async def write_episode(r):
         b = await r.json()
+        _writable(r)
         _spend()
         return await agent(r).write_episode(r.path_params["w"], int(b["ep"]), b.get("option_index"), b.get("custom"))
 
@@ -149,6 +167,7 @@ def create_app(llm=None) -> Starlette:
         """Same work, but streams the text as it is written. The screen uses this one."""
         try:
             b = await r.json()
+            _writable(r)
             _spend()
         except Exception as e:
             code, summary = _error(e)
@@ -175,6 +194,7 @@ def create_app(llm=None) -> Starlette:
         return {"summary": out["summary"]}
 
     async def review(r):
+        _writable(r)
         b = await r.json()
         d = await run_in_threadpool(graph.review, r.path_params["w"], r.path_params["key"], bool(b.get("approve")))
         return {"summary": presenter.review(d)}
@@ -202,7 +222,7 @@ def create_app(llm=None) -> Starlette:
     root = Path(__file__).resolve().parent.parent
     dist = next((d for d in (root / "design" / "dist", root / "public") if d.is_dir()), None)  # public/ is the Vercel build output
     if dist:  # serve the built screen from the same address
-        routes.append(Mount("/", StaticFiles(directory=dist, html=True)))
+        routes.append(Mount("/", _Screen(directory=dist, html=True)))
     origins = os.environ.get("NOVEL_CORS", "*").split(",")
     return Starlette(routes=routes, lifespan=lifespan,
                      middleware=[Middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"])])

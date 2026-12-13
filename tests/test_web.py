@@ -1,5 +1,7 @@
 """Full flow: web API -> agent -> MCP server -> graph. Uses a fake in place of Claude, so it runs at no cost."""
 import pytest
+from starlette.applications import Starlette
+from starlette.routing import Mount
 from starlette.testclient import TestClient
 
 from novel_mcp.agent import XJudge, XChange, XChar, XEvent, XNew, XOut, XSetup, to_extraction
@@ -203,7 +205,23 @@ def test_sample_gives_each_visitor_a_copy(db, client, work, monkeypatch):
         assert [x["s"] for x in rel] == ["믿음"]
     finally:
         db.driver().execute_query("MATCH (n {work_id:$w}) DETACH DELETE n", w=copy)
+    for path in ("plan", "episodes", "episodes/stream", "characters", "pending/x"):  # the original stays read-only
+        r = client.post(f"/api/works/{work}/{path}", json={"ep": 1, "name": "다", "approve": True})
+        assert r.status_code == 400, path
+        clean(r.json()["summary"])
+    assert count(work) == 3
     monkeypatch.delenv("NOVEL_SAMPLE_WORK")
     r = client.post("/api/works/sample")
     assert r.status_code == 400
     clean(r.json()["summary"])
+
+
+def test_page_is_never_cached(tmp_path, monkeypatch):
+    from novel_mcp import web
+    (tmp_path / "index.html").write_text("<p>hi</p>")
+    (tmp_path / "app.js").write_text("1")
+    app = Starlette(routes=[Mount("/", web._Screen(directory=tmp_path, html=True))])
+    with TestClient(app) as c:
+        assert c.get("/").headers["cache-control"] == "no-store"
+        assert c.get("/", headers={"if-none-match": c.get("/").headers.get("etag", "x")}).status_code == 200
+        assert "no-store" not in c.get("/app.js").headers.get("cache-control", "")
