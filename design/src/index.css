@@ -46,6 +46,9 @@
 .create-footer { margin-top: 34px; display: flex; align-items: center; justify-content: space-between; }
 .create-footer p { display: flex; align-items: center; gap: 7px; color: #7b847f; font-size: 11px; }
 .create-card.reviewing { max-width: 780px; }
+.sample-work { margin-top: 22px; padding-top: 18px; display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid #e6e9e7; }
+.sample-work p { color: #7b847f; font-size: 12px; }
+.sample-work .secondary-button { flex-shrink: 0; white-space: nowrap; }
 .setup-review { padding-top: 2px; }
 .setup-summary { padding: 22px; display: flex; align-items: flex-start; gap: 14px; border-radius: 12px; background: #f0f5f2; }
 .setup-summary > span { width: 34px; height: 34px; display: grid; place-items: center; flex: none; border-radius: 9px; color: var(--green); background: white; }
@@ -78,6 +81,7 @@
 .topbar-title strong { font-family: "Source Serif 4", Georgia, "Times New Roman", serif; font-size: 14px; }
 .topbar-title span { padding: 3px 7px; border-radius: 6px; background: #f0f3f1; color: #647069; font-size: 11px; }
 .save-state { margin-left: auto; display: flex; align-items: center; gap: 7px; color: #8b938e; font-size: 11px; }
+.new-story { margin-left: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: #4d5852; font-size: 11px; white-space: nowrap; }
 .save-state > span:first-child { width: 6px; height: 6px; border-radius: 50%; background: #7ba191; }
 .three-columns { display: grid; grid-template-columns: clamp(210px, 15vw, 290px) minmax(460px, 1fr) clamp(330px, 30vw, 560px); height: calc(100vh - 57px); }
 .episode-sidebar { overflow: hidden; border-right: 1px solid var(--line); background: #fafbfa; }

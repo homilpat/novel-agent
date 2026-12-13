@@ -12,7 +12,7 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from pydantic import BaseModel
 
-from . import draft, presenter
+from . import draft, graph, presenter
 
 MODEL = os.environ.get("NOVEL_MODEL", "claude-opus-5-5")
 
@@ -176,7 +176,24 @@ REVISE_SYSTEM = """You are a co-writer for serialized web fiction. Revise the ep
 - Output the full revised episode text in English only. No notes."""
 
 
+def spent() -> float:
+    """Dollars spent on the Claude API so far, kept in the graph so every server instance shares one demo budget."""
+    rec = graph.driver().execute_query("MATCH (m:DemoSpend {id: 'demo'}) RETURN coalesce(m.usd, 0.0) AS usd").records
+    return rec[0]["usd"] if rec else 0.0
+
+
+def _record(usage):
+    # shortcut: Claude Opus 5.5 list prices ($4 in / $20 out per million, cache write 1.25x, read 0.1x); update if NOVEL_MODEL changes
+    cost = (usage.input_tokens * 4 + (usage.cache_creation_input_tokens or 0) * 5
+            + (usage.cache_read_input_tokens or 0) * 0.4 + usage.output_tokens * 20) / 1_000_000
+    try:
+        graph.driver().execute_query("MERGE (m:DemoSpend {id: 'demo'}) SET m.usd = coalesce(m.usd, 0.0) + $c", c=cost)
+    except Exception as e:  # never lose a written episode over the spend counter
+        print(f"spend not recorded: {e}", file=sys.stderr)
+
+
 def _check(msg):
+    _record(msg.usage)
     if msg.stop_reason == "refusal":
         raise AgentError("This direction could not be written. Please pick another option.")
     if msg.stop_reason == "max_tokens":

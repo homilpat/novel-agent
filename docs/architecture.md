@@ -161,6 +161,3 @@ If it overflows, shrink item 2 to 2 episodes, then drop minor characters.
 - `test_presenter.py`: summaries contain no internal ID patterns, uppercase codes, or `{}[]`
 - `test_no_abs_paths.py`: no files in the repository contain drive paths or home-folder paths
 
-## 10. Undecided items
-
-Recorded in `docs/development/open-decisions.md`.

@@ -1,6 +1,6 @@
 # Novel MCP Detailed Design (hackathon edition)
 
-The overall structure and scope are in `docs/architecture.md`; values chosen arbitrarily are in `docs/development/open-decisions.md`.
+The overall structure and scope are in `docs/architecture.md`.
 This document fixes the inputs, outputs, and processing rules that must be settled before writing code.
 
 ---

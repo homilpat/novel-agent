@@ -20,14 +20,17 @@ from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 
 from . import graph, presenter
-from .agent import AgentError, open_agent
+from .agent import AgentError, open_agent, spent
 from .graph import Rejected
 
 DAILY_LIMIT = int(os.environ.get("NOVEL_DAILY_LIMIT", "30"))  # shortcut: in-memory counter, resets on restart; tune after measuring real cost
+BUDGET_USD = float(os.environ.get("NOVEL_BUDGET_USD", "20"))
 _used = {"day": None, "n": 0}
 
 
 def _spend():
+    if spent() >= BUDGET_USD:
+        raise AgentError("This demo has used up its writing budget. Thank you for trying it! The full app runs locally from the GitHub repository.")
     today = datetime.date.today()
     if _used["day"] != today:
         _used.update(day=today, n=0)
@@ -109,6 +112,13 @@ def create_app(llm=None) -> Starlette:
                                   target_eps=int(b.get("target_eps") or 100), logline=b.get("logline", ""))
         return {"work_id": out["data"]["work_id"], "summary": out["summary"]}
 
+    async def open_sample(r):
+        """A fresh copy of the sample serial for this visitor; the server decides which work is the sample."""
+        sample = os.environ.get("NOVEL_SAMPLE_WORK")
+        if not sample:
+            raise AgentError("There is no sample story on this server. Please start your own story.")
+        return await run_in_threadpool(graph.copy_work, sample)
+
     async def setup_work(r):
         b = await r.json()
         _spend()
@@ -169,9 +179,16 @@ def create_app(llm=None) -> Starlette:
         d = await run_in_threadpool(graph.review, r.path_params["w"], r.path_params["key"], bool(b.get("approve")))
         return {"summary": presenter.review(d)}
 
+    async def keep_alive(r):
+        # a daily write keeps a free Aura database from pausing after 3 idle days (called by the Vercel cron)
+        await run_in_threadpool(graph.driver().execute_query, "MERGE (m:DemoSpend {id: 'demo'}) SET m.seen = timestamp()")
+        return {"summary": "The story database is awake."}
+
     routes = [
+        Route("/api/keep-alive", api(keep_alive), methods=["GET"]),
         Route("/api/works", api(create_work), methods=["POST"]),
         Route("/api/works/setup", api(setup_work), methods=["POST"]),
+        Route("/api/works/sample", api(open_sample), methods=["POST"]),
         Route("/api/works/{w}", api(get_work), methods=["GET"]),
         Route("/api/works/{w}/characters", api(add_character), methods=["POST"]),
         Route("/api/works/{w}/characters/{name}", api(get_character), methods=["GET"]),
@@ -182,8 +199,9 @@ def create_app(llm=None) -> Starlette:
         Route("/api/works/{w}/graph", api(get_graph), methods=["GET"]),
         Route("/api/works/{w}/pending/{key}", api(review), methods=["POST"]),
     ]
-    dist = Path(__file__).resolve().parent.parent / "design" / "dist"
-    if dist.is_dir():  # serve the built screen from the same address
+    root = Path(__file__).resolve().parent.parent
+    dist = next((d for d in (root / "design" / "dist", root / "public") if d.is_dir()), None)  # public/ is the Vercel build output
+    if dist:  # serve the built screen from the same address
         routes.append(Mount("/", StaticFiles(directory=dist, html=True)))
     origins = os.environ.get("NOVEL_CORS", "*").split(",")
     return Starlette(routes=routes, lifespan=lifespan,

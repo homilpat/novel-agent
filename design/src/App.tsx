@@ -3,6 +3,8 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 const API_BASE = "";
 // Mock data is only used to preview the screen without a server (VITE_USE_MOCK=1). In the real app, a server failure shows an error message.
 const USE_MOCK = import.meta.env.VITE_USE_MOCK === "1";
+// A story already in progress that visitors can open and continue; set at build time on the demo deployment.
+const SAMPLE: Work | null = import.meta.env.VITE_SAMPLE_WORK ? JSON.parse(import.meta.env.VITE_SAMPLE_WORK) : null;
 const OFFLINE = "Couldn't reach the server. Please try again in a moment.";
 
 type Work = { id: string; title: string; target: number };
@@ -253,6 +255,22 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
     }
   }
 
+  // Each visitor gets a private copy of the sample, so their episodes never mix with anyone else's.
+  async function openSample() {
+    if (!SAMPLE) return;
+    setLoading(true);
+    try {
+      const d = await request<{ work_id: string; title: string; target_eps: number }>("/api/works/sample", { method: "POST" },
+        { work_id: SAMPLE.id, title: SAMPLE.title, target_eps: SAMPLE.target });
+      const work = { id: d.work_id, title: d.title, target: d.target_eps };
+      localStorage.setItem("gongdong-work", JSON.stringify(work));
+      onCreated(work);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : "Couldn't open the sample story.");
+    }
+    setLoading(false);
+  }
+
   function startWriting() {
     if (!setup || setup.pending.length) return;
     const work = { id: setup.workId, title: setup.title, target: setup.target };
@@ -305,6 +323,14 @@ function CreateWork({ onCreated }: { onCreated: (work: Work) => void }) {
                 {!loading && <Icon name="arrow" />}
               </button>
             </div>
+            {SAMPLE && (
+              <div className="sample-work">
+                <p>Or open a sample serial that is already under way, and write its next episode.</p>
+                <button type="button" className="secondary-button" disabled={loading} onClick={openSample}>
+                  Open the sample
+                </button>
+              </div>
+            )}
           </form>
         ) : (
           <div className="setup-review">
@@ -416,7 +442,7 @@ function RelationshipGraph({ workId, episode, version }: { workId: string; episo
 
   return (
     <div className="graph-wrap">
-      <svg viewBox="0 0 520 460" overflow="visible" role="img" aria-label={`Relationship map for episode ${episode}`}>
+      <svg viewBox="-40 0 600 460" overflow="visible" role="img" aria-label={`Relationship map for episode ${episode}`}>
         {edges.filter((edge) => positions[edge.from] && positions[edge.to]).map((edge) => {
           const [x1, y1] = positions[edge.from];
           const [x2, y2] = positions[edge.to];
@@ -495,7 +521,9 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
   async function writeEpisode() {
     if (selectedOption === null && !custom.trim()) return setToast("Please choose a story direction.");
     type Result = { ep: number; text: string; summary: string; checks: string[]; pending: Pending[] };
-    const body = selectedOption !== null ? { ep: nextEp, option_index: selectedOption } : { ep: nextEp, custom };
+    // send the picked direction itself: on serverless hosting the next request may reach a server that never saw the options
+    const picked = selectedOption !== null ? options[selectedOption] : null;
+    const body = { ep: nextEp, custom: picked ? `${picked.title}: ${picked.summary}` : custom };
     setPhase("writing");
     setText("");
     try {
@@ -588,6 +616,11 @@ function Studio({ workId, title, target }: { workId: string; title: string; targ
         <div className="brand-mark"><Icon name="pen" size={16} /></div>
         <div className="topbar-title"><strong>{title}</strong><span>{lastEp} / {target} episodes</span></div>
         <div className="save-state"><span /><span>All changes saved</span></div>
+        <button className="new-story" onClick={() => {
+          if (!confirm("Start a new story? You won't be able to come back to this one from this browser.")) return;
+          localStorage.removeItem("gongdong-work");
+          location.reload();
+        }}>New story</button>
       </header>
       <nav className="mobile-tabs">
         <button className={mobilePanel === "episodes" ? "active" : ""} onClick={() => setMobilePanel("episodes")}>Episodes</button>

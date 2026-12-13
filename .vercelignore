@@ -1,0 +1,13 @@
+# never upload secrets or local-only material
+.env
+.venv/
+**/node_modules/
+design/dist/
+submission/
+.playwright-mcp/
+hackathon-agent-stack-48.md
+novel-mcp-spec.md
+docs/figma-make-prompt.md
+design/AGENTS.md
+design/CLAUDE.md
+.vercel

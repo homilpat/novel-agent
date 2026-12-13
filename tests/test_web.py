@@ -162,3 +162,48 @@ def test_episode_streams_text_then_result(db, client):
     finally:
         with db.driver().session() as s:
             s.run("MATCH (n {work_id:$w}) DETACH DELETE n", w=w)
+
+
+def test_budget_adds_up_and_stops_with_a_sentence(db, monkeypatch):
+    from types import SimpleNamespace
+    from novel_mcp import agent, web
+    before = agent.spent()
+    use = SimpleNamespace(input_tokens=1000, output_tokens=100, cache_creation_input_tokens=None, cache_read_input_tokens=None)
+    try:
+        agent._record(use)
+        agent._record(use)
+        assert agent.spent() - before == pytest.approx(0.012)  # 2 x ($0.004 in + $0.002 out)
+        monkeypatch.setattr(web, "BUDGET_USD", 0.0)
+        with pytest.raises(agent.AgentError) as e:
+            web._spend()
+        clean(str(e.value))
+    finally:  # give the test spend back so the real demo budget is untouched
+        db.driver().execute_query("MATCH (m:DemoSpend {id: 'demo'}) SET m.usd = m.usd - 0.012")
+
+
+def test_keep_alive_touches_the_database(db, client):
+    r = client.get("/api/keep-alive")
+    assert r.status_code == 200
+    clean(r.json()["summary"])
+    from novel_mcp import agent
+    assert isinstance(agent.spent(), float)  # the record keep-alive creates must still read as a number
+
+
+def test_sample_gives_each_visitor_a_copy(db, client, work, monkeypatch):
+    db.driver().execute_query("CREATE (:Character {work_id:$w, id:'c1', name:'가'})-[:RELATES {state:'믿음'}]->(:Character {work_id:$w, id:'c2', name:'나'})", w=work)
+    monkeypatch.setenv("NOVEL_SAMPLE_WORK", work)
+    r = client.post("/api/works/sample")
+    assert r.status_code == 200
+    copy = r.json()["work_id"]
+    try:
+        assert copy != work and r.json()["title"] == "테스트 작품"
+        count = lambda w: db.driver().execute_query("MATCH (n {work_id:$w}) RETURN count(n) AS n", w=w).records[0]["n"]
+        assert count(copy) == count(work) == 3
+        rel = db.driver().execute_query("MATCH (:Character {work_id:$w, id:'c1'})-[r:RELATES]->(:Character {work_id:$w, id:'c2'}) RETURN r.state AS s", w=copy).records
+        assert [x["s"] for x in rel] == ["믿음"]
+    finally:
+        db.driver().execute_query("MATCH (n {work_id:$w}) DETACH DELETE n", w=copy)
+    monkeypatch.delenv("NOVEL_SAMPLE_WORK")
+    r = client.post("/api/works/sample")
+    assert r.status_code == 400
+    clean(r.json()["summary"])

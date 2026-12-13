@@ -1,0 +1,6 @@
+{
+  "buildCommand": "cd design && npx --yes pnpm@10.34.3 install --frozen-lockfile && npx --yes pnpm@10.34.3 exec vite build --outDir ../public --emptyOutDir",
+  "regions": ["icn1"],
+  "functions": { "api/index.py": { "maxDuration": 300, "includeFiles": "public/**" } },
+  "crons": [{ "path": "/api/keep-alive", "schedule": "0 3 * * *" }]
+}

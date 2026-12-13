@@ -186,8 +186,12 @@ def log_call(w: str, tool: str, summary: str):
 
 
 # ---------- Work ----------
+def _new_work_id() -> str:
+    return "w" + "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(6))
+
+
 def create_work(title: str, genre: str, target_eps: int, logline: str) -> dict:
-    w = "w" + "".join(secrets.choice(string.ascii_lowercase + string.digits) for _ in range(6))
+    w = _new_work_id()
 
     def tx_fn(tx):
         tx.run(
@@ -197,6 +201,33 @@ def create_work(title: str, genre: str, target_eps: int, logline: str) -> dict:
 
     _write(tx_fn)
     return {"work_id": w, "title": title}
+
+
+def copy_work(src: str) -> dict:
+    """Copies a whole work (every node with its work_id, and the relationships between them) under a new id.
+    Gives each demo visitor their own copy of the sample serial, so the sample itself never changes."""
+    w = _new_work_id()
+
+    def tx_fn(tx):
+        nodes = tx.run("MATCH (n {work_id:$s}) RETURN elementId(n) AS id, labels(n) AS labels, properties(n) AS p", s=src).data()
+        if not nodes:
+            raise ValueError("sample work not found")
+        groups, new_id = {}, {}
+        for n in nodes:
+            groups.setdefault(tuple(sorted(n["labels"])), []).append({"id": n["id"], "p": {**n["p"], "work_id": w}})
+        for labels, rows in groups.items():
+            lab = ":".join(f"`{l}`" for l in labels)
+            for r in tx.run(f"UNWIND $rows AS r CREATE (n:{lab}) SET n = r.p RETURN r.id AS old, elementId(n) AS new", rows=rows):
+                new_id[r["old"]] = r["new"]
+        rels = tx.run("MATCH (a {work_id:$s})-[r]->(b {work_id:$s}) RETURN elementId(a) AS a, elementId(b) AS b, type(r) AS t, properties(r) AS p", s=src).data()
+        by_type = {}
+        for r in rels:
+            by_type.setdefault(r["t"], []).append({"a": new_id[r["a"]], "b": new_id[r["b"]], "p": r["p"]})
+        for t, rows in by_type.items():
+            tx.run(f"UNWIND $rows AS r MATCH (a) WHERE elementId(a) = r.a MATCH (b) WHERE elementId(b) = r.b CREATE (a)-[x:`{t}`]->(b) SET x = r.p", rows=rows)
+        return tx.run("MATCH (n:Work {work_id:$w}) RETURN n.title AS title, n.target_eps AS target_eps", w=w).single().data()
+
+    return {"work_id": w, **_write(tx_fn)}
 
 
 def get_work(w: str) -> dict:
