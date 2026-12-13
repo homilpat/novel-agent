@@ -84,7 +84,7 @@
 .save-state { margin-left: auto; display: flex; align-items: center; gap: 7px; color: #8b938e; font-size: 11px; }
 .new-story { margin-left: 14px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 7px; background: #fff; color: #4d5852; font-size: 11px; white-space: nowrap; }
 .save-state > span:first-child { width: 6px; height: 6px; border-radius: 50%; background: #7ba191; }
-.three-columns { display: grid; grid-template-columns: clamp(210px, 15vw, 290px) minmax(460px, 1fr) clamp(330px, 30vw, 560px); height: calc(100vh - 57px); }
+.three-columns { display: grid; grid-template-columns: clamp(210px, 15vw, 290px) minmax(460px, 1fr) clamp(330px, 34vw, 900px); height: calc(100vh - 57px); }
 .episode-sidebar { overflow: hidden; border-right: 1px solid var(--line); background: #fafbfa; }
 .sidebar-head { padding: 24px 19px 20px; border-bottom: 1px solid var(--line); }
 .sidebar-head > p { color: #7a847e; font-size: 11px; font-weight: 700; }
@@ -238,3 +238,9 @@
   .pending-item > div:last-child { margin-left: 38px; }
 }
 .empty-writing .hint { margin-top: 18px; color: #8b938e; font-size: 12px; }
+@media (min-width: 821px) {
+  /* the map takes whatever height the panel has left, so big screens show a bigger map instead of empty space */
+  .relation-panel { display: flex; flex-direction: column; }
+  .relation-panel .graph-wrap { flex: 1; min-height: 260px; display: flex; flex-direction: column; }
+  .relation-panel .graph-wrap svg { flex: 1; min-height: 0; height: 100%; }
+}
